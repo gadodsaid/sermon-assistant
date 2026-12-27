@@ -16,8 +16,8 @@ const stripDia=s=>String(s||"").replace(/[ً-ٰٟ]/g,"");
 function normMap(text){
  const s0=String(text||"");let s="";const map=[];
  for(let i=0;i<s0.length;i++){let c=s0[i];
-  if(/[ً-ٰٟ]/.test(c))continue;
-  if("إأآ".includes(c))c="ا";else if(c==="ة")c="ه";else if(c==="ى")c="ي";
+  if(/[ً-ٰٟـ]/.test(c))continue;
+  if("ٱإأآٲٳ".includes(c))c="ا";else if(c==="ة")c="ه";else if(c==="ى")c="ي";
   else if(c==="ؤ")c="و";else if(c==="ئ")c="ي";
   const d="٠١٢٣٤٥٦٧٨٩".indexOf(c);if(d>=0)c=String(d);
   s+=c;map.push(i);}
@@ -62,7 +62,13 @@ const MANUAL_ALIASES={PHP:["فيلبي","فيليبي","فيلبّي"],ROM:["ر�
  EPH:["أفسس","افسس"],COL:["كولوسي"],"1TH":["1 تسالونيكي","تسالونيكي الأولى"],"2TH":["2 تسالونيكي","تسالونيكي الثانية"],
  "1TI":["1 تيموثاوس","تيموثاوس الأولى"],"2TI":["2 تيموثاوس","تيموثاوس الثانية"],TIT:["تيطس"],PHM:["فليمون"],
  "1PE":["1 بطرس","بطرس الأولى"],"2PE":["2 بطرس","بطرس الثانية"],"1JN":["1 يوحنا","يوحنا الأولى"],
- "2JN":["2 يوحنا","يوحنا الثانية"],"3JN":["3 يوحنا","يوحنا الثالثة"],JUD:["يهوذا"]};
+ "2JN":["2 يوحنا","يوحنا الثانية"],"3JN":["3 يوحنا","يوحنا الثالثة"],JUD:["يهوذا"],
+ "1SA":["1 صموئيل","صموئيل الأول","صموئيل الاول"],"2SA":["2 صموئيل","صموئيل الثاني"],
+ "1KI":["1 ملوك","الملوك الأول","ملوك الأول"],"2KI":["2 ملوك","الملوك الثاني","ملوك الثاني"],
+ "1CH":["1 أخبار","أخبار الأيام الأول","اخبار الايام الاول"],"2CH":["2 أخبار","أخبار الأيام الثاني"],
+ LEV:["اللاويين","لاويين"],NUM:["العدد","عدد"],EZR:["عزرا"],NEH:["نحميا"],EST:["أستير","استير"],
+ EZK:["حزقيال"],JOL:["يوئيل"],OBA:["عوبديا"],JON:["يونان"],NAM:["ناحوم"],HAB:["حبقوق"],
+ ZEP:["صفنيا"],HAG:["حجي"]};
 async function bookAliases(){
  await loadBooks();
  const list=[];
@@ -119,13 +125,13 @@ async function balanceText(text,opts){
  for(const q of quotes){
   const near=refs.filter(r=>Math.abs(r.start-q.end)<=140||Math.abs(q.start-r.end)<=140)
    .sort((a,b)=>Math.min(Math.abs(a.start-q.end),Math.abs(q.start-a.end))-Math.min(Math.abs(b.start-q.end),Math.abs(q.start-b.end)))[0];
-  let status="غير قابل للتحقق: اقتباس بلا شاهد مذكور بجانبه",correct="",ref=near||null;
+  let status="غير قابل للتحقق: اقتباس بلا شاهد مذكور بجانبه",correct="",ref=near||null,matched=false;
   if(near){
    try{
     const vs=await verseProvider(near.code,near.ch,near.from,near.to);
     correct=(vs||[]).join(" ");
     const a=normCmp(q.text),b=normCmp(correct);
-    if(b&&(a===b||b.includes(a)))status="مطابق حرفيًا لفاندايك ✓";
+    if(a&&b&&b.includes(a)){status="مطابق حرفيًا لفاندايك ✓";matched=true;}
     else{
      const aw=new Set(a.split(" ")),bw=new Set(b.split(" "));
      const shared=[...aw].filter(w=>bw.has(w)).length;
@@ -135,10 +141,10 @@ async function balanceText(text,opts){
     }
    }catch(e){status="تعذّر جلب نص الشاهد للتحقق منه";correct="";}
   }else if(opts.passageVerses&&opts.passageVerses.length){
-   const b=normCmp(opts.passageVerses.join(" "));
-   if(b.includes(normCmp(q.text)))status="مطابق حرفيًا لنص مقطع العظة (فاندايك) ✓";
+   const b=normCmp(opts.passageVerses.join(" ")),a=normCmp(q.text);
+   if(a&&b&&b.includes(a)){status="مطابق حرفيًا لنص مقطع العظة (فاندايك) ✓";matched=true;}
   }
-  quoteChecks.push({quote:q.text,ref,status,correct});
+  quoteChecks.push({quote:q.text,ref,status,correct,matched});
  }
  const refChecks=[];
  for(const r of refs){
@@ -155,7 +161,7 @@ async function balanceText(text,opts){
  }
  const sentences=classifySentences(text);
  const warnings=[];
- quoteChecks.forEach(c=>{if(!c.status.includes("مطابق حرفيًا"))warnings.push("اقتباس: «"+c.quote.slice(0,80)+"…» — "+c.status);});
+ quoteChecks.forEach(c=>{if(!c.matched)warnings.push("اقتباس: «"+c.quote.slice(0,80)+"…» — "+c.status);});
  refChecks.forEach(r=>{if(!r.ok)warnings.push("شاهد "+r.raw+": "+r.note);});
  sentences.forEach(s=>{if(s.absolute&&!s.hasRef&&!s.hasQuote)
   warnings.push("ادعاء مطلق بلا سند مذكور: "+s.sent.slice(0,110));});
@@ -163,7 +169,7 @@ async function balanceText(text,opts){
  if(!refs.length)warnings.push("لا شواهد مذكورة بصيغة (السفر الإصحاح: الآية)؛ أضف شاهدًا لكل ادعاء كتابي.");
  return {quotes:quoteChecks,refs:refChecks,sentences,warnings,
   summary:{quotes:quoteChecks.length,
-   matched:quoteChecks.filter(c=>c.status.includes("مطابق حرفيًا")).length,
+   matched:quoteChecks.filter(c=>c.matched).length,
    refs:refChecks.length,refsOk:refChecks.filter(r=>r.ok).length,
    text:sentences.filter(s=>s.kind.startsWith("نص")).length,
    infer:sentences.filter(s=>s.kind==="استنتاج").length,
@@ -180,9 +186,9 @@ function balanceHtml(rep){
  ${rep.warnings.length?`<h3>تنبيهات صريحة (${rep.warnings.length})</h3>`+
   rep.warnings.map(w=>`<div class="warn">${E(w)}</div>`).join("")
   :'<div class="okbox"><b>لا تنبيهات:</b> كل اقتباس مذكور بشاهده مطابق، وكل شاهد موجود.</div>'}
- <h3>الاقتباسات</h3>${rep.quotes.length?rep.quotes.map(c=>`<div class="${c.status.includes("مطابق حرفيًا")?"okbox":"warn"}">
+ <h3>الاقتباسات</h3>${rep.quotes.length?rep.quotes.map(c=>`<div class="${c.matched?"okbox":"warn"}">
   <b>${E(c.status)}</b>${c.ref?` — الشاهد: ${E(c.ref.raw)}`:""}<br>«${E(c.quote)}»
-  ${c.correct&&!c.status.includes("مطابق حرفيًا")?`<br><span class="verse">النص الصحيح من فاندايك: «${E(c.correct)}»</span>`:""}</div>`).join("")
+  ${c.correct&&!c.matched?`<br><span class="verse">النص الصحيح من فاندايك: «${E(c.correct)}»</span>`:""}</div>`).join("")
   :'<p class="mut">لا اقتباسات بين علامتين.</p>'}
  <h3>الشواهد المذكورة</h3>${rep.refs.length?rep.refs.map(r=>
   `<p>${r.ok?"✅":"⚠️"} ${E(r.raw)} — ${E(r.note)}</p>`).join(""):'<p class="mut">لا شواهد مذكورة.</p>'}
