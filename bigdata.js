@@ -1,3 +1,4 @@
+/* © 2026 مساعد بناء العظات — Gado · S.R.S · فكرة Samuel Samaan. المحتوى الأصلي محمي ولا يجوز نسخه أو إعادة نشره دون إذن؛ المصادر الحرة بتراخيصها (LICENSE.txt). */
 // ---------- بيانات موسعة: شواهد متقاطعة + مواضيع Nave + قاموس سترونج الكامل ----------
 // المصادر والتراخيص موثقة في SOURCES.md وفي ملفات meta بجانب البيانات.
 // الأعداد الحقيقية المحققة (لا ادعاءات):
@@ -42,10 +43,8 @@ const _xrefCache={};
 async function loadXrefs(code){
  if(_xrefCache[code])return _xrefCache[code];
  try{
-  const r=await fetch("xrefs/"+code+".json");
-  if(!r.ok)throw new Error("HTTP "+r.status);
-  _xrefCache[code]=await r.json();
- }catch(e){_xrefCache[code]={};}
+  _xrefCache[code]=await fetchJsonRetry("xrefs/"+code+".json");
+ }catch(e){return {};}
  return _xrefCache[code];
 }
 async function xrefVerseHtml(code,ch,v){
@@ -98,7 +97,8 @@ document.addEventListener("click",async e=>{
  const b=e.target.closest?e.target.closest("[data-sermonref2]"):null;
  if(!b)return;
  const [code,ch,from,to]=b.dataset.sermonref2.split("|");
- const f=await generateFile({code,ch:+ch,from:+from,to:+to,occasion:"عظة أحد",focus:""});
+ let f;try{f=await generateFile({code,ch:+ch,from:+from,to:+to,occasion:"عظة أحد",focus:""});}
+ catch(err){if(typeof toast==="function")toast("تعذّر تجهيز العظة الآن؛ تحقق من الاتصال أو التحميل دون إنترنت ثم أعد المحاولة.");return;}
  files.unshift(f);saveFiles();state.fileId=f.id;state.tab="structure";state.view="file";render();window.scrollTo(0,0);
 });
 
@@ -108,10 +108,8 @@ async function loadNaveTopics(){
  if(_naveTopics)return _naveTopics;
  if(_naveLoading)return _naveLoading;
  _naveLoading=(async()=>{
-  const r=await fetch("topics-nave.json");
-  if(!r.ok)throw new Error("HTTP "+r.status);
-  _naveTopics=await r.json();
-  return _naveTopics;
+  try{_naveTopics=await fetchJsonRetry("topics-nave.json");return _naveTopics;}
+  catch(e){_naveLoading=null;throw e;}
  })();
  return _naveLoading;
 }
@@ -145,29 +143,64 @@ function arabicTopics(){
  return [...seen.values()];
 }
 renderTopics=async function(app){
- await loadBooks();
- const ALL=arabicTopics(),sel=state.topic;
- let body="";
- if(sel&&state.naveTopic==null){
-  const t=ALL.find(x=>x[0]===sel);
-  if(t){body=`<div class="card"><h2>موضوع: ${esc(t[0])} (${t[1].length} شاهداً)</h2>`;
-   for(const [c,ch,v] of t[1]){const b=bookByCode(c);
-    body+=`<h3>${esc(b?shortName(b):c)} ${ch}: ${v}</h3><p class="verse">${esc(await refText(c,ch,v))}</p>
+ const sel=state.topic,naveSel=state.naveTopic;
+ if(sel||naveSel!=null){
+  // شاشة مستقلة تماماً: تُستبدل قائمة الفهرس فوراً قبل أي تحميل،
+  // فلا تظهر تفاصيل الموضوع أسفل القائمة ولا فوقها في أي لحظة.
+  app.innerHTML=`<button class="back screen-back" id="back">→ رجوع</button>
+  <h1>موضوع كتابي</h1><div id="topicBody"><p class="mut">جارٍ تحميل الموضوع…</p></div>`;
+  window.scrollTo(0,0);
+  const backBtn=$("#back");
+  if(backBtn)backBtn.onclick=()=>{state.topic=null;state.naveTopic=null;state.view="topics";
+   state.restoreTopicScroll=state.topicListScroll||0;render();};
+  const bodyEl=$("#topicBody");
+  const still=()=>bodyEl&&document.contains(bodyEl)&&state.view==="topics"&&
+   state.topic===sel&&state.naveTopic===naveSel;
+  try{
+   await loadBooks();
+   let body="";
+   if(naveSel!=null){
+    await loadNaveTopics();
+    if(_naveTopics[naveSel])body=await naveTopicBodyHtml(_naveTopics[naveSel]);
+   }else{
+    const t=arabicTopics().find(x=>x[0]===sel);
+    if(t){body=`<div class="card"><h2>موضوع: ${esc(t[0])} (${t[1].length} شاهداً)</h2>`;
+     for(const [c,ch,v] of t[1]){const b=bookByCode(c);
+      body+=`<h3>${esc(b?shortName(b):c)} ${ch}: ${v}</h3><p class="verse">${esc(await refText(c,ch,v))}</p>
     <button data-passage="${c}|${ch}|${v}|${v}">ادرس هذا الشاهد</button>
     <button data-sermonref2="${c}|${ch}|${v}|${v}">جهّز عظة من الشاهد</button>`;}
-   body+="</div>";}
+     body+="</div>";}
+   }
+   if(!still())return;
+   bodyEl.innerHTML=body||'<div class="card"><p>لم يُعثر على هذا الموضوع في الفهرس.</p></div>';
+   wireStudyLinks(bodyEl);
+  }catch(e){
+   if(still())bodyEl.innerHTML='<p class="mut">تعذّر تحميل الموضوع؛ تحقق من الإنترنت أو حمّل البيانات دون إنترنت من قسم التحميل.</p>';
+  }
+  return;
  }
- app.innerHTML=`<button class="back" id="back">→ رجوع</button>
+ await loadBooks();
+ const ALL=arabicTopics();
+ app.innerHTML=`<button class="back screen-back" id="back">→ رجوع</button>
  <h1>فهرس المواضيع الكتابية</h1>
  <p class="mut">مواضيع عربية مختارة بشواهد جاهزة في المقدمة، وفهرس Nave الموضوعي الكامل: ${BIG_COUNTS.topics.toLocaleString("ar")} موضوعاً و${BIG_COUNTS.topicRefs.toLocaleString("ar")} شاهداً (أسماء المواضيع بالإنجليزية كما في المصدر، والشواهد بنص فاندايك).</p>
- <div class="card"><input id="topicQ" placeholder="ابحث بموضوع عربي أو إنجليزي: صبر، غفران، CONFESSION, LOVE...">
- <div id="topicBtns" style="margin-top:10px">${ALL.map(t=>`<button data-topic="${esc(t[0])}" class="${sel===t[0]&&state.naveTopic==null?"on":""}">${esc(t[0])} (${t[1].length})</button>`).join("")}</div>
- <div id="naveOut" style="margin-top:10px"><p class="mut">جارٍ تحميل فهرس Nave…</p></div></div>
- <div id="topicBody">${body}</div>`;
+ <div class="card"><input id="topicQ" value="${esc(state.topicQuery||"")}" placeholder="ابحث بموضوع عربي أو إنجليزي: صبر، غفران، CONFESSION, LOVE...">
+ <div id="topicBtns" style="margin-top:10px">${ALL.map(t=>`<button data-topic="${esc(t[0])}">${esc(t[0])} (${t[1].length})</button>`).join("")}</div>
+ <div id="naveOut" style="margin-top:10px"><p class="mut">جارٍ تحميل فهرس Nave…</p></div></div>`;
  $("#back").onclick=()=>{state.view="study";render();};
  wireStudyLinks(app);
+ app.querySelectorAll("[data-topic]").forEach(b=>b.onclick=()=>{
+  state.topicListScroll=window.scrollY||0;
+  state.topic=b.dataset.topic;state.naveTopic=null;state.view="topics";render();
+ });
+ if(state.restoreTopicScroll!=null){
+  const y=state.restoreTopicScroll;state.restoreTopicScroll=null;
+  requestAnimationFrame(()=>window.scrollTo(0,y));
+  setTimeout(()=>window.scrollTo(0,y),60);
+ }
  const naveOut=$("#naveOut");
  const renderNaveList=(q)=>{
+  if(!document.contains(naveOut))return;
   if(!_naveTopics){naveOut.innerHTML='<p class="mut">جارٍ تحميل فهرس Nave…</p>';return;}
   const qq=(q||"").trim().toLowerCase();
   let matches;
@@ -176,23 +209,19 @@ renderTopics=async function(app){
   naveOut.innerHTML=`<p class="mut">فهرس Nave${qq?` — ${matches.length} نتيجة`:" — أول المواضيع، وابحث بالإنجليزية للبقية"}:</p>`+
    (matches.length?matches.map(([t,i])=>`<button data-nave="${i}" dir="ltr">${esc(t[0])} (${t[1].length})</button>`).join("")
     :'<p class="mut">لا موضوع إنجليزي بهذا الاسم؛ جرّب كلمة أخرى مثل LOVE أو FAITH.</p>');
-  naveOut.querySelectorAll("[data-nave]").forEach(b=>b.onclick=async()=>{
-   state.naveTopic=+b.dataset.nave;state.topic=null;
-   const bodyEl=$("#topicBody");
-   bodyEl.innerHTML=await naveTopicBodyHtml(_naveTopics[state.naveTopic]);
-   wireStudyLinks(bodyEl);
-   bodyEl.scrollIntoView({behavior:"smooth"});
+  naveOut.querySelectorAll("[data-nave]").forEach(b=>b.onclick=()=>{
+   state.topicListScroll=window.scrollY||0;
+   state.naveTopic=+b.dataset.nave;state.topic=null;state.view="topics";render();
   });
  };
- loadNaveTopics().then(async()=>{
-  renderNaveList($("#topicQ").value);
-  if(state.naveTopic!=null&&_naveTopics[state.naveTopic]){
-   const bodyEl=$("#topicBody");
-   bodyEl.innerHTML=await naveTopicBodyHtml(_naveTopics[state.naveTopic]);
-   wireStudyLinks(bodyEl);
-  }
- }).catch(()=>{naveOut.innerHTML='<p class="mut">تعذّر تحميل فهرس Nave؛ تحقق من الإنترنت أو حمّل البيانات دون إنترنت من قسم التحميل.</p>';});
+ loadNaveTopics().then(()=>{
+  const qEl=$("#topicQ");if(!qEl||!document.contains(naveOut))return;
+  renderNaveList(qEl.value);
+  const q0=norm(state.topicQuery||"");
+  if(q0)app.querySelectorAll("[data-topic]").forEach(b=>b.style.display=norm(b.dataset.topic).includes(q0)?"":"none");
+ }).catch(()=>{if(document.contains(naveOut))naveOut.innerHTML='<p class="mut">تعذّر تحميل فهرس Nave؛ تحقق من الإنترنت أو حمّل البيانات دون إنترنت من قسم التحميل.</p>';});
  $("#topicQ").oninput=e=>{
+  state.topicQuery=e.target.value;
   const q=norm(e.target.value);
   app.querySelectorAll("[data-topic]").forEach(b=>b.style.display=!q||norm(b.dataset.topic).includes(q)?"":"none");
   renderNaveList(e.target.value);
@@ -205,10 +234,8 @@ async function loadStrongLex(){
  if(_strongLex)return _strongLex;
  if(_strongLoading)return _strongLoading;
  _strongLoading=(async()=>{
-  const r=await fetch("lexicon-strong.json");
-  if(!r.ok)throw new Error("HTTP "+r.status);
-  _strongLex=await r.json();
-  return _strongLex;
+  try{_strongLex=await fetchJsonRetry("lexicon-strong.json");return _strongLex;}
+  catch(e){_strongLoading=null;throw e;}
  })();
  return _strongLoading;
 }
@@ -256,17 +283,19 @@ renderLexicon=async function(app){
  <p class="mut">كل مداخل سترونج العبرية (${BIG_COUNTS.strongH.toLocaleString("ar")}) واليونانية (${BIG_COUNTS.strongG.toLocaleString("ar")}) بالنطق والتعريف الإنجليزي الأصلي، بجانب البطاقات العربية الغنية للكلمات الأساسية أعلاه. ابحث برقم سترونج أو الكلمة الأصلية أو نطقها أو كلمة إنجليزية من التعريف.</p>
  <input id="strongQ" placeholder="مثال: H2617 أو G4102 أو hesed أو agape أو love">
  <div style="margin-top:10px"><button class="primary" id="strongGo">ابحث في سترونج الكامل</button></div>
- <div id="strongOut"></div>`;
+ <p class="mut">تفتح النتائج في شاشة مستقلة مع زر رجوع.</p>`;
  app.appendChild(card);
  const go=async()=>{
-  const out=$("#strongOut");
-  out.innerHTML='<p class="mut">جارٍ تحميل القاموس…</p>';
+  const q=$("#strongQ").value;
+  let html;
   try{
    const lex=await loadStrongLex();
-   const res=strongSearch(lex,$("#strongQ").value);
-   out.innerHTML=res.length?`<p class="mut">${res.length} نتيجة${res.length>=60?" (أول 60)":""}</p>`+res.map(strongCardHtml).join("")
+   const res=strongSearch(lex,q);
+   html=res.length?`<p class="mut">${res.length} نتيجة${res.length>=60?" (أول 60)":""} — افتح أي مدخل لشاشته المستقلة</p>`+res.map(strongCardHtml).join("")
     :"<p>لا نتيجة. جرّب رقم سترونج مثل H2617 أو G4102، أو نطقاً مثل hesed.</p>";
-  }catch(e){out.innerHTML='<p class="mut">تعذّر تحميل القاموس؛ تحقق من الإنترنت أو حمّل البيانات دون إنترنت.</p>';}
+  }catch(e){html='<p class="mut">تعذّر تحميل القاموس؛ تحقق من الإنترنت أو حمّل البيانات دون إنترنت.</p>';}
+  if(typeof openScreen==="function")await openScreen("نتائج قاموس سترونج الكامل",
+   `<div class="card"><h2>نتائج «${esc(q)}»</h2>${html}</div>`,null,{key:"strong:"+q});
  };
  $("#strongGo").onclick=go;
  $("#strongQ").onkeydown=e=>{if(e.key==="Enter")go();};
@@ -284,7 +313,8 @@ offlineCoreFiles=function(){
 const _renderStudyBig=renderStudy;
 renderStudy=async function(app){
  await _renderStudyBig(app);
- const card=document.createElement("div");
+ app.querySelectorAll("[data-study-counts]").forEach(n=>n.remove());
+ const card=document.createElement("div");card.dataset.studyCounts="1";
  card.className="card";
  card.innerHTML=`<h2>غنى الدراسة بالأعداد الحقيقية</h2>
  <p>🔗 <b class="gold">${BIG_COUNTS.xrefs.toLocaleString("ar")}</b> شاهداً متقاطعاً لكل آية في دراسة المقطع وتبويب الشواهد.<br>

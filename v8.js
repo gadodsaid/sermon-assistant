@@ -34,10 +34,11 @@ const minutesFor=w=>Math.max(1,Math.round(w/110*10)/10);
 
 /* ---------- 1) التحرير الكامل بصوته ---------- */
 function editedOf(f){
+ f=f||{};
  if(!f.edited){
-  f.edited={title:(f.titles[f.chosenTitle]||"").replace(/[«»]/g,""),
-   intro:f.intros[f.chosenIntro]||"",central:f.central||"",
-   axes:(f.axes||[]).map(a=>({title:a.title,ref:a.ref,body:a.body,app:a.app})),
+  f.edited={title:(((f.titles&&f.titles[f.chosenTitle])||"")).replace(/[«»]/g,""),
+   intro:(f.intros&&f.intros[f.chosenIntro])||"",central:f.central||"",
+   axes:(f.axes||[]).filter(Boolean).map(a=>({title:a.title||"",ref:a.ref||"",body:a.body||"",app:a.app||""})),
    conclusion:f.conclusion||"",
    prayer:"يا رب، ثبّت كلمتك في قلوبنا، واجعلنا عاملين بها لا سامعين فقط. بارك كل من سمع اليوم، وامنحنا أن نعيش ما سمعناه. باسم يسوع، آمين."};
  }
@@ -49,11 +50,11 @@ function structureWords(f){const e=editedOf(f);
   conclusion:countWords(e.conclusion),prayer:countWords(e.prayer)};
  parts.total=Object.values(parts).reduce((a,b)=>a+b,0);return parts;}
 const _structureText=structureText;
-structureText=function(f){const e=editedOf(f);
- return [e.title,`${f.bookName} ${f.chapter}: ${verseRange(f.from,f.to)} — فاندايك`,"",
- "المقدمة:",e.intro,"","الفكرة المحورية:",e.central,"",
- ...e.axes.flatMap((a,i)=>[`${i+1}. ${a.title} (${a.ref})`,a.body,"التطبيق: "+a.app,""]),
- "الخاتمة والدعوة:",e.conclusion,"","الصلاة:",e.prayer,"","— Gado · مساعد بناء العظات · فكرة Samuel Samaan"].join("\n");};
+structureText=function(f){f=f||{};const e=editedOf(f);
+ return [e.title||"",`${f.bookName||f.book||""} ${f.chapter||""}: ${verseRange(f.from,f.to)} — فاندايك`,"",
+ "المقدمة:",e.intro||"","","الفكرة المحورية:",e.central||"","",
+ ...(e.axes||[]).filter(Boolean).flatMap((a,i)=>[`${i+1}. ${a.title||""} (${a.ref||""})`,a.body||"","التطبيق: "+(a.app||""),""]),
+ "الخاتمة والدعوة:",e.conclusion||"","","الصلاة:",e.prayer||"","","— Gado · مساعد بناء العظات · فكرة Samuel Samaan"].join("\n");};
 
 /* ---------- 2) اقتراحات مسجوعة متجددة ---------- */
 const RHYME_FAMILIES=[
@@ -428,23 +429,24 @@ function commentaryForPassage(code,ch,from,to,bookName){
   const full=src.fullText===true;
   return {src,url,text,full,
    label:full
-     ?(text?"ملخص عربي بتصرف عن منهج المفسر وتركيزه — ليس اقتباساً حرفياً؛ النص الكامل لشرح هذا الإصحاح من زر «النص الكامل»"
-            :"لا ملخص محفوظاً لهذا المقطع عندنا؛ النص الكامل لشرح "+(bookName||"")+" "+ch+" عند هذا المفسر من زر «النص الكامل»، ولا تنسب إليه كلاماً لم تقرأه")
+     ?(text?"الملخص أعلاه هو المحتوى العربي الأساسي هنا: ملخص عربي بتصرف عن منهج المفسر وتركيزه — ليس اقتباساً حرفياً. النص الكامل لشرح هذا الإصحاح بالمصدر الأصلي الإنجليزي من زر «النص الكامل بالإنجليزية»"+(src.arabicUrl?"، وبالعربية من موقع المفسر العربي الرسمي من زر «النص الكامل بالعربية»":"")
+            :"لا ملخص عربي محفوظاً لهذا المقطع عندنا؛ النص الكامل لشرح "+(bookName||"")+" "+ch+" عند هذا المفسر بالمصدر الأصلي الإنجليزي من زر «النص الكامل بالإنجليزية»"+(src.arabicUrl?"، وبالعربية من موقعه العربي الرسمي":"")+"، ولا تنسب إليه كلاماً لم تقرأه")
      :(text?"ملخص عربي بتصرف فقط — ليس اقتباساً حرفياً، ولا نص كامل لهذا المفسر هنا لأنه محمي بحقوق النشر"
             :"لا ملخص محفوظاً لهذا المقطع عندنا، ولا نص كامل لهذا المفسر هنا لأنه محمي بحقوق النشر؛ يُراجع شرحه في كتابه المطبوع أو الإلكتروني المشترى، ولا تنسب إليه كلاماً لم تقرأه")};
  });
 }
 function commentariesHtml(code,ch,from,to,bookName){
  const rows=commentaryForPassage(code,ch,from,to,bookName);
- return `<div class="card"><h2>تفاسير هذا المقطع — السبعة المعتمدون</h2>
- <p class="mut">أمانة صارمة: لا اقتباس مختلق. هنري وجيل وبارنز وكلارك نصوصهم الأصلية مشاع عام وتُقرأ كاملة من روابطهم؛ كوزيك متاح مجاناً على موقعه بحقوقه؛ ماكدونالد وناشد حنا محميان بحقوق فلا نقل حرفي منهما. الشروح العربية هنا بتصرف أمين موسوم، والنص الكتابي هو الأساس.</p>
+ return `<div class="card"><h2>تفاسير هذا المقطع — ملخصات عربية أولًا</h2>
+ <p class="mut"><b>المحتوى العربي الأساسي هنا هو الملخص العربي تحت كل مفسر</b>، وهو بتصرف أمين موسوم وليس اقتباسًا حرفيًا. أما أزرار النص الكامل فهي للمصدر الأصلي: هنري وجيل وبارنز وكلارك نصوصهم الأصلية <b>بالإنجليزية</b> مشاع عام وتُقرأ كاملة من روابطهم، ولا نعرف لها مصدرًا عربيًا مشروعًا موثوقًا بروابط إصحاح مباشرة فلا نربط نسخًا مجهولة الحقوق. كوزيك له موقع عربي رسمي فيه النص الكامل بالعربية، وزرّه العربي قبل زرّه الإنجليزي. ماكدونالد وناشد حنا محميان بحقوق فلا نقل حرفي منهما. أمانة صارمة: لا اقتباس مختلق، والنص الكتابي هو الأساس.</p>
  ${rows.map(({src,url,text,label,full})=>`<h3>${esc(src.name)}</h3>
  <small class="src">${esc(src.work)} — ${esc(src.rights)}</small>
- ${text?`<p>${esc(text)}</p>`:""}
+ ${text?`<h4>الملخص العربي — المحتوى العربي الأساسي هنا</h4><p>${esc(text)}</p>`:""}
  <p class="mut">${esc(label)}</p>
  ${src.accessNote?`<p class="mut">${esc(src.accessNote)}</p>`:""}
+ ${src.arabicUrl?`<p><a href="${esc(src.arabicUrl)}" target="_blank" rel="noopener" style="display:inline-block;padding:8px 16px;border:1px solid var(--gold);border-radius:8px;color:var(--gold);text-decoration:none;font-weight:bold">📖 النص الكامل بالعربية — موقع ${esc(src.name)} العربي الرسمي (اختر ${esc(bookName||"")} ${ch} هناك)</a></p>`:""}
  ${url?(full
-   ?`<p><a href="${esc(url)}" target="_blank" rel="noopener" style="display:inline-block;padding:8px 16px;border:1px solid var(--gold);border-radius:8px;color:var(--gold);text-decoration:none;font-weight:bold">📖 النص الكامل — ${esc(src.name)}: ${esc(bookName||"")} ${ch}</a></p>`
+   ?`<p><a href="${esc(url)}" target="_blank" rel="noopener" style="display:inline-block;padding:8px 16px;border:1px solid var(--gold);border-radius:8px;color:var(--gold);text-decoration:none;font-weight:bold">📖 النص الكامل بالإنجليزية (المصدر الأصلي) — ${esc(src.name)}: ${esc(bookName||"")} ${ch}</a></p>`
    :`<p><a href="${esc(url)}" target="_blank" rel="noopener" style="color:var(--gold)">🔗 ${src.key==="nashid"?"صفحة المؤلف لدى الناشر":"صفحة الناشر"} — لا نص كامل هنا: ${esc(src.name)}</a></p>`):""}
  ${src.note?`<p class="mut">${esc(src.note)}</p>`:""}`).join("")}
  <h3>مقارنة المناهج وورقة عمل</h3>${commentaryCompareHtml()}

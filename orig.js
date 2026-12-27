@@ -23,19 +23,15 @@ let _origArCards = null;
 
 async function loadOrigBook(code) {
   if (_origBookCache[code]) return _origBookCache[code];
-  const r = await fetch("orig/" + code + ".json");
-  if (!r.ok) throw new Error("HTTP " + r.status);
-  _origBookCache[code] = await r.json();
+  _origBookCache[code] = await fetchJsonRetry("orig/" + code + ".json");
   return _origBookCache[code];
 }
 async function loadOrigIndex() {
   if (_origIndex) return _origIndex;
   if (_origIndexLoading) return _origIndexLoading;
   _origIndexLoading = (async () => {
-    const r = await fetch("orig/index.json");
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    _origIndex = await r.json();
-    return _origIndex;
+    try { _origIndex = await fetchJsonRetry("orig/index.json"); return _origIndex; }
+    catch (e) { _origIndexLoading = null; throw e; }
   })();
   return _origIndexLoading;
 }
@@ -44,10 +40,8 @@ async function loadOrigStrong() {
   if (typeof loadStrongLex === "function") { _origStrong = await loadStrongLex(); return _origStrong; }
   if (_origStrongLoading) return _origStrongLoading;
   _origStrongLoading = (async () => {
-    const r = await fetch("lexicon-strong.json");
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    _origStrong = await r.json();
-    return _origStrong;
+    try { _origStrong = await fetchJsonRetry("lexicon-strong.json"); return _origStrong; }
+    catch (e) { _origStrongLoading = null; throw e; }
   })();
   return _origStrongLoading;
 }

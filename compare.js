@@ -14,15 +14,15 @@ function cmpNorm(s) {
     .replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/ؤ/g, "و").replace(/ئ/g, "ي").trim();
 }
 async function loadKjv(code) {
-  if (!_kjvCache[code]) _kjvCache[code] = await (await fetch("kjv/" + code + ".json")).json();
+  if (!_kjvCache[code]) _kjvCache[code] = await fetchJsonRetry("kjv/" + code + ".json");
   return _kjvCache[code];
 }
 async function loadChrono() {
-  if (!_chronoData) _chronoData = await (await fetch("chrono.json")).json();
+  if (!_chronoData) _chronoData = await fetchJsonRetry("chrono.json");
   return _chronoData;
 }
 async function loadVariants() {
-  if (!_variantsData) _variantsData = await (await fetch("variants.json")).json();
+  if (!_variantsData) _variantsData = await fetchJsonRetry("variants.json");
   return _variantsData;
 }
 function cmpBookName(code) {

@@ -209,7 +209,8 @@ function balanceScreen(prefill,passageVerses){
   const ta=root.querySelector("#balText"),msg=root.querySelector("#balMsg"),out=root.querySelector("#balOut");
   root.querySelector("#balFile").onchange=e=>{
    const f=saved[+e.target.value];if(!f)return;
-   ta.value=typeof structureText==="function"?structureText(f):"";
+   try{ta.value=typeof structureText==="function"?structureText(f):"";}
+   catch(err){ta.value="";msg.textContent="تعذّر تحميل هيكل هذا الملف المحفوظ؛ الصق النص يدويًا أو اختر ملفًا آخر.";return;}
    msg.textContent="حُمّل هيكل الملف؛ اضغط الفحص.";
   };
   root.querySelector("#balRun").onclick=async()=>{
@@ -422,7 +423,9 @@ async function sundayScreen(){
  const {sun,week,item}=sundayItemFor();
  if(!item){openScr("أحد هذا الأسبوع",card("<p>لا خطة سنوية متاحة.</p>"),null,"sunday:"+Date.now());return;}
  const b=bookByCode(item.code),name=b?shortName(b):item.code;
- const vs=await versesOf(item.code,item.ch,item.from,item.to);
+ let vs=[],vsErr="";
+ try{vs=await versesOf(item.code,item.ch,item.from,item.to);}
+ catch(e){vsErr="تعذّر جلب آيات النص الآن (اتصال ضعيف أو بيانات غير محمّلة بعد). الشاهد والهيكلية والخطة ظاهرة أسفل، وأعد فتح الشاشة باتصال جيد أو بعد «التحميل دون إنترنت» لتظهر الآيات حرفيًا.";}
  const ref=`${name} ${item.ch}: ${verseRange(item.from,item.to)}`;
  let structure=null;
  try{structure=await generateLocal({code:item.code,ch:item.ch,from:item.from,to:item.to,
@@ -445,6 +448,7 @@ async function sundayScreen(){
  <p class="mut">${E(sun.toLocaleDateString("ar"))} — الأسبوع ${week} من الخطة السنوية</p></div>
  <h3>${E(item.occasion)} — ${E(item.theme||"")}</h3>
  <p><b class="gold">نص الأحد: ${E(ref)} — فاندايك</b></p>
+ ${vsErr?`<div class="warn">${E(vsErr)}</div>`:""}
  ${vs.map((v,i)=>`<p class="verse"><b>${item.from+i}</b> ${E(v)}</p>`).join("")}
  <p class="mut">(${E(ref)}) — الآيات حرفيًا من ترجمة فاندايك العربية.</p>
  ${structure?`<h3>هيكلية جاهزة بهوية التطبيق</h3>
@@ -466,8 +470,8 @@ async function sundayScreen(){
     occasion:item.occasion,focus:item.theme||""});
    files.unshift(f);saveFiles();state.fileId=f.id;state.tab="structure";state.view="file";render();
   };
-  root.querySelector("#sunPath").onclick=()=>pathScreen({code:item.code,ch:item.ch,
-   from:item.from,to:item.to,focus:item.theme||""});
+  root.querySelector("#sunPath").onclick=()=>safeOpen("من النص إلى المنبر",()=>pathScreen({code:item.code,ch:item.ch,
+   from:item.from,to:item.to,focus:item.theme||""}));
  },"sunday:"+Date.now());
 }
 
@@ -500,14 +504,15 @@ function restoreSegments(text,store){
  return out;
 }
 const DIALECT_PHRASES=[
- ["من أجل ذلك","كرمال هيك"],["من أجل","كرمال"],["لذلك","كرمال هيك"],["بسبب ذلك","بسبب هيك"],
+ ["من أجل ذلك","منشان هيك"],["من أجل","منشان"],["لذلك","منشان هيك"],["بسبب ذلك","بسبب هيك"],
+ ["مشان","منشان"],["عشان","منشان"],["هيدا","هذا"],["هيدي","هذه"],["هيديك","هديك"],["هيداك","هداك"],
  ["عندما","لما"],["حينما","لما"],["قبل أن","قبل ما"],["بعد أن","بعد ما"],["لكي","لحتى"],
  ["لا يوجد","ما في"],["ليس هناك","ما في"],["يجب أن","لازم"],["ينبغي أن","لازم"],["ينبغي","لازم"],
  ["سوف","رح"],["لقد ",""],["إنّ","إنو"],["أنّ","إنو"],["لأنّ","لأنو"],["لأن","لأنو"],
- ["الذين","اللي"],["الذي","اللي"],["التي","اللي"],["هذا","هادا"],["هذه","هاي"],["ذلك","هاداك"],["تلك","هاديك"],
+ ["الذين","اللي"],["الذي","اللي"],["التي","اللي"],["ذلك","هداك"],["تلك","هديك"],
  ["نحن","نحنا"],["أنتم","إنتو"],["أنتَ","إنت"],["أنتِ","إنتي"],["هم","هنن"],["هنّ","هنن"],
  ["الآن","هلأ"],["كثيرًا","كتير"],["كثيرا","كتير"],["جدًا","كتير"],["جدا","كتير"],["أيضًا","كمان"],["أيضا","كمان"],
- ["فقط","بس"],["ليس","مو"],["ليست","مو"],["ماذا","شو"],["لماذا","ليش"],["أين","وين"],["متى","إيمتى"],
+ ["فقط","بس"],["ليس","مو"],["ليست","مو"],["مش","مو"],["ماذا","شو"],["لماذا","ليش"],["أين","وين"],["متى","إيمتى"],
  ["هنا","هون"],["هناك","هونيك"],["معًا","سوا"],["معا","سوا"],["قليلًا","شوي"],["قليلا","شوي"],
  ["دائمًا","دايمًا"],["دائما","دايمًا"],["حقًا","عن جد"],["حقا","عن جد"],["إذن","يعني"],["اذن","يعني"],
  ["أريد","بدي"],["نريد","بدنا"],["تريد","بدك"],["يريد","بدو"],["تريدون","بدكن"],
@@ -526,7 +531,7 @@ function dialectConvertLocal(text,protectedTitles){
  const {text:prot,store}=protectSegments(text,protectedTitles);
  let s=prot;
  for(const [a,b] of DIALECT_PHRASES){
-  const re=new RegExp("(^|[^\\u0600-\\u06FF⟦])("+a.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")(?=$|[^\\u0600-\\u06FF⟧])","g");
+  const re=new RegExp("(^|[^\\u0600-\\u06FF⟦]|[وف])("+a.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")(?=$|[^\\u0600-\\u06FF⟧])","g");
   s=s.replace(re,(m,p1)=>p1+b);
  }
  // لم + مضارع -> ما + مضارع (تقريب محلي حذر)
@@ -545,8 +550,9 @@ async function dialectConvert(text,opts){
 1. العناوين كلها تبقى بالفصحى كما هي تمامًا: العنوان الرئيسي وعناوين المحاور والأقسام. لا تحوّل أي عنوان إلى العامية.
 2. الآيات كلها تبقى بالفصحى حرفيًا من ترجمة فاندايك العربية دون أي تغيير. كل ما بين ⟦ ⟧ محمي: أبقه كما هو حرفيًا برقمه، لا تحذفه ولا تغيّره ولا تشرحه.
 3. الشواهد تبقى كما هي تمامًا.
-4. حوّل جسم الشرح والتطبيق والدعوة فقط إلى عامية سورية طبيعية (شو، ليش، هلأ، كرمال، رح، بدنا، خلّينا…) دون إسفاف ودون تغيير المعنى أو إضافة أفكار جديدة أو حذف أفكار.
-5. أعد النص المحوّل فقط دون مقدمة أو شرح منك.
+4. حوّل جسم الشرح والتطبيق والدعوة فقط إلى عامية سورية طبيعية (شو، ليش، هلأ، منشان، رح، بدنا، خلّينا…) دون إسفاف ودون تغيير المعنى أو إضافة أفكار جديدة أو حذف أفكار. هذا تحويل إلى العامية لا إعادة صياغة: حافظ على الجمل وترتيبها قدر الإمكان وبدّل الكلمات والتراكيب فقط.
+6. ضوابط العامية السورية صارمة: نقول «منشان» لا «مشان» ولا «عشان»؛ ونقول «هذا» لا «هيدا»؛ والنفي «مو» أو «ما» لا «مش»؛ وللإشارة إلى شيء بعيد نقول «هديك». لا خلط بين السورية واللبنانية والأردنية والخليجية والعراقية.
+7. أعد النص المحوّل فقط دون مقدمة أو شرح منك.
 
 النص:
 ${prot}`;
@@ -555,10 +561,15 @@ ${prot}`;
   const converted=String(out||"").trim();
   const missing=store.map((_,i)=>"⟦"+i+"⟧").filter(p=>!converted.includes(p));
   if(missing.length)throw new Error("الناتج أسقط أجزاء محمية (عناوين/آيات)؛ لم أعتمده حفاظًا على النص");
-  return {text:restoreSegments(converted,store),method:"ذكاء مفعّل بتعليمات صارمة: العناوين بالفصحى والآيات حرفيًا من فاندايك"};
+  const syrian=converted
+   .replace(/(^|[^\u0600-\u06FF])(مشان|عشان)(?=$|[^\u0600-\u06FF])/g,"$1منشان")
+   .replace(/(^|[^\u0600-\u06FF])هيدا(?=$|[^\u0600-\u06FF])/g,"$1هذا")
+   .replace(/(^|[^\u0600-\u06FF])مش(?=$|[^\u0600-\u06FF])/g,"$1مو")
+   .replace(/(^|[^\u0600-\u06FF])هيديك(?=$|[^\u0600-\u06FF])/g,"$1هديك");
+  return {text:restoreSegments(syrian,store),method:"ذكاء مفعّل بتعليمات صارمة: العناوين بالفصحى والآيات حرفيًا من فاندايك، وتحويل للعامية السورية لا إعادة صياغة"};
  }
  return {text:dialectConvertLocal(text,titles),
-  method:"تحويل محلي بقاموس عامية سورية (حدوده بصراحة: يبدّل الكلمات والتراكيب الشائعة ويحمي العناوين والآيات والشواهد، لكنه لا يعيد صياغة الجمل المعقدة كالذكاء؛ راجعه بصوتك)"};
+  method:"تحويل محلي بقاموس عامية سورية — تحويل لا إعادة صياغة (حدوده بصراحة: يبدّل الكلمات والتراكيب الشائعة ويحمي العناوين والآيات والشواهد، لكنه لا يعيد صياغة الجمل المعقدة كالذكاء؛ راجعه بصوتك)"};
 }
 function dialectSaved(){try{return JSON.parse(localStorage.getItem(DIALECT_KEY)||"[]");}catch(e){return[];}}
 function dialectScreen(prefill,file){
@@ -591,7 +602,8 @@ function dialectScreen(prefill,file){
    box=root.querySelector("#diaOutBox"),out=root.querySelector("#diaOut");
   root.querySelector("#diaFile").onchange=e=>{
    const f=saved[+e.target.value];if(!f)return;currentFile=f;
-   src.value=typeof structureText==="function"?structureText(f):"";
+   try{src.value=typeof structureText==="function"?structureText(f):"";}
+   catch(err){src.value="";msg.textContent="تعذّر تحميل هيكل هذا الملف المحفوظ؛ الصق النص يدويًا أو اختر ملفًا آخر.";return;}
    msg.textContent="حُمّل هيكل الملف؛ اضغط التحويل.";
   };
   const run=async localOnly=>{
@@ -616,7 +628,10 @@ function dialectScreen(prefill,file){
   root.querySelector("#diaRun").onclick=()=>run(false);
   root.querySelector("#diaLocal").onclick=()=>run(true);
   root.querySelector("#diaCopy").onclick=async()=>{
-   await navigator.clipboard.writeText(out.value);toastF("نُسخت النسخة العامية");};
+   try{await navigator.clipboard.writeText(out.value);toastF("نُسخت النسخة العامية");
+    msg.textContent="نُسخت النسخة العامية.";}
+   catch(e){out.focus();out.select();
+    msg.textContent="تعذّر النسخ التلقائي؛ النسخة محددة الآن، انسخها يدويًا.";}};
   root.querySelector("#diaSave").onclick=()=>{
    const list=dialectSaved();
    list.unshift({id:"dia"+Date.now(),at:Date.now(),
@@ -847,7 +862,8 @@ function pulseScreen(prefill,file){
   const ta=root.querySelector("#pulseText"),out=root.querySelector("#pulseOut");
   root.querySelector("#pulseFile").onchange=e=>{
    const f=saved[+e.target.value];if(!f)return;cur=f;
-   ta.value=typeof structureText==="function"?structureText(f):"";};
+   try{ta.value=typeof structureText==="function"?structureText(f):"";}
+   catch(err){ta.value="";out.innerHTML='<p class="warn">تعذّر تحميل هيكل هذا الملف المحفوظ؛ الصق النص يدويًا أو اختر ملفًا آخر.</p>';}};
   root.querySelector("#pulseRun").onclick=()=>{
    if(!ta.value.trim()){out.innerHTML='<p class="mut">الصق نصًا أو حمّل ملف عظة أولًا.</p>';return;}
    const p=pulpitPulse(ta.value,cur?fileAxes(cur):[]);
@@ -892,11 +908,14 @@ async function listenerScreen(file){
  const saved=(typeof files!=="undefined"?files:[]);
  const f=file||saved[0];
  if(!f){openScr("نسخة للسامع",card("<p>جهّز ملف عظة أولًا ثم عد إلى هنا.</p>"),null,"listener:"+Date.now());return;}
- const vs=await versesOf(f.book,f.chapter,f.from,f.to);
+ let vs=[],vsErr="";
+ try{vs=await versesOf(f.book,f.chapter,f.from,f.to);}
+ catch(e){vsErr="تعذّر جلب آيات النص الآن (اتصال ضعيف أو بيانات غير محمّلة بعد)؛ الورقة ظاهرة بمحاورها وأسئلتها، وأعد فتحها باتصال جيد أو بعد «التحميل دون إنترنت» لتظهر الآيات حرفيًا.";}
  const sheet=listenerSheetText(f,vs);
  const html=card(`<h2>📄 نسخة للسامع — ورقة متابعة للكنيسة</h2>
  <p class="mut">من نفس عظتك: النص والعناوين بالفصحى، والآيات حرفيًا من فاندايك،
  وأسئلة مناقشة وآية للحفظ. جاهزة للطباعة والنسخ والإرسال، دون شواهد مختلقة.</p>
+ ${vsErr?`<div class="warn">${E(vsErr)}</div>`:""}
  <textarea id="lisText" rows="20">${E(sheet.text)}</textarea>
  <button class="primary" id="lisPrint">🖨️ طباعة ورقة المتابعة</button>
  <button id="lisCopy">نسخ</button>
@@ -905,10 +924,17 @@ async function listenerScreen(file){
  return openScr("نسخة للسامع",html,root=>{
   const ta=root.querySelector("#lisText"),msg=root.querySelector("#lisMsg");
   root.querySelector("#lisCopy").onclick=async()=>{
-   await navigator.clipboard.writeText(ta.value);toastF("نُسخت ورقة المتابعة");};
+   try{await navigator.clipboard.writeText(ta.value);toastF("نُسخت ورقة المتابعة");
+    msg.textContent="نُسخت ورقة المتابعة.";}
+   catch(e){ta.focus();ta.select();
+    msg.textContent="تعذّر النسخ التلقائي؛ الورقة محددة الآن، انسخها يدويًا.";}};
   root.querySelector("#lisShare").onclick=async()=>{
-   if(navigator.share)await navigator.share({title:sheet.title,text:ta.value});
-   else{await navigator.clipboard.writeText(ta.value);msg.textContent="نُسخت الورقة؛ الصقها في أي تطبيق مراسلة.";}};
+   try{
+    if(navigator.share)await navigator.share({title:sheet.title,text:ta.value});
+    else{await navigator.clipboard.writeText(ta.value);msg.textContent="نُسخت الورقة؛ الصقها في أي تطبيق مراسلة.";}
+   }catch(e){if(e&&e.name==="AbortError")return;
+    ta.focus();ta.select();
+    msg.textContent="تعذّرت المشاركة التلقائية؛ الورقة محددة الآن، انسخها يدويًا.";}};
   root.querySelector("#lisPrint").onclick=()=>{
    const w=window.open("","_blank");
    if(!w){msg.textContent="اسمح بالنوافذ المنبثقة للطباعة، أو انسخ الورقة.";return;}
@@ -936,7 +962,9 @@ async function retreatScreen(){
  const {day,item}=retreatItemFor();
  if(!item){openScr("وضع خلوة",card("<p>لا بيانات خطة متاحة.</p>"),null,"retreat:"+Date.now());return;}
  const b=bookByCode(item.code),name=b?shortName(b):item.code;
- const vs=await versesOf(item.code,item.ch,item.from,item.to);
+ let vs=[],vsErr="";
+ try{vs=await versesOf(item.code,item.ch,item.from,item.to);}
+ catch(e){vsErr="تعذّر جلب آيات نص اليوم الآن (اتصال ضعيف أو بيانات غير محمّلة بعد). التأمل والصلاة ظاهران أسفل، وأعد فتح الشاشة باتصال جيد أو بعد «التحميل دون إنترنت» لتظهر الآيات حرفيًا.";}
  const ref=`${name} ${item.ch}: ${verseRange(item.from,item.to)}`;
  const html=`<div class="card" style="text-align:center;padding:28px 20px">
  <span class="badge">Gado · S.R.S</span>
@@ -945,6 +973,7 @@ async function retreatScreen(){
  <p class="verse" style="font-size:24px">«سِرَاجٌ لِرِجْلِي كَلَامُكَ وَنُورٌ لِسَبِيلِي»</p>
  <p class="mut">المزمور 119: 105 — فاندايك</p></div>
  ${card(`<h3>نص اليوم: ${E(ref)} — ${E(item.theme||item.occasion||"")}</h3>
+ ${vsErr?`<div class="warn">${E(vsErr)}</div>`:""}
  ${vs.map((v,i)=>`<p class="verse"><b>${item.from+i}</b> ${E(v)}</p>`).join("")}
  <p class="mut">(${E(ref)}) — الآيات حرفيًا من ترجمة فاندايك العربية.</p>
  <h3>تأمل قصير</h3>
@@ -968,8 +997,8 @@ async function retreatScreen(){
    const f=await generateFile({code:item.code,ch:item.ch,from:item.from,to:item.to,
     occasion:"خلوة شخصية",focus:item.theme||""});
    files.unshift(f);saveFiles();state.fileId=f.id;state.tab="structure";state.view="file";render();};
-  root.querySelector("#retPath").onclick=()=>pathScreen({code:item.code,ch:item.ch,
-   from:item.from,to:item.to,focus:item.theme||""});
+  root.querySelector("#retPath").onclick=()=>safeOpen("من النص إلى المنبر",()=>pathScreen({code:item.code,ch:item.ch,
+   from:item.from,to:item.to,focus:item.theme||""}));
  },"retreat:"+Date.now());
 }
 
@@ -1154,7 +1183,13 @@ async function churchMapScreen(){
  return openScr("خريطة الكنيسة",html,root=>{
   const body=root.querySelector("#churchBody");
   const render=()=>{
-   const map=churchMapPure(allFiles,full,books,plan,{period});
+   let map;
+   try{map=churchMapPure(allFiles,full,books,plan,{period});}
+   catch(err){console.warn(err);
+    body.innerHTML='<div class="warn"><b>تعذّر بناء خريطة الكنيسة من البيانات المحفوظة.</b> '+
+     'ملفات عظاتك لم تُمس. جرّب تغيير النطاق الزمني أو أعد فتح الشاشة.</div>'+
+     '<p class="mut">'+E(err&&err.message?err.message:String(err))+"</p>";
+    return;}
    body.innerHTML=churchBodyHtml(map);
    body.querySelectorAll("[data-church-sub]").forEach(b=>b.onclick=()=>{
     const kind=b.dataset.churchSub;
@@ -1240,7 +1275,8 @@ function insertProverbIntoFile(f,p,place,verseText,ref){
 async function proverbDetailScreen(p,file){
  await loadBooks();
  const b=bookByCode(p.code),name=b?shortName(b):p.code,ref=proverbRef(p,name);
- const vs=await versesOf(p.code,p.ch,p.from,p.to),verseText=vs.join(" ");
+ let vs=[];try{vs=await versesOf(p.code,p.ch,p.from,p.to);}catch(e){}
+ const verseText=vs.join(" ");
  const allFiles=typeof files!=="undefined"?files:[];
  const html=card(`<span class="badge">حكمة شعبية سورية — ليست نصًا كتابيًا</span>
  <h2>كنز الأمثال السورية</h2>
@@ -1249,7 +1285,7 @@ async function proverbDetailScreen(p,file){
  <p><b>المعنى:</b> ${E(p.meaning)}</p>
  <p><b>مكانه في العظة:</b> ${E(p.use)}</p>
  <h3>النص الكتابي المناسب</h3>
- <p class="verse">«${E(verseText)}»</p>
+ ${verseText?`<p class="verse">«${E(verseText)}»</p>`:'<div class="warn">تعذّر جلب آية الشاهد الآن (اتصال ضعيف أو بيانات غير محمّلة بعد)؛ المثل ظاهر، وأعد فتحه باتصال جيد أو بعد «التحميل دون إنترنت» لتظهر الآية حرفيًا.</div>'}
  <p class="mut">(${E(ref)}) — الآية حرفيًا من ترجمة فاندايك العربية؛ المثل وحده حكمة شعبية.</p>
  <button id="provCopy">نسخ المثل مع الآية</button>
  <h3>إدراجه بمكانه في العظة</h3>
@@ -1297,8 +1333,7 @@ function proverbsScreen(file){
    list.innerHTML=found.map(p=>`<button class="filebtn" data-prov="${p.id}">
     «${E(p.text)}» — ${E(p.topic)}</button>`).join("")||
     '<p class="mut">لا مثل مطابق؛ جرّب كلمة أخرى.</p>';
-   list.querySelectorAll("[data-prov]").forEach(b=>b.onclick=()=>
-    proverbDetailScreen(SYRIAN_PROVERBS.find(p=>p.id===b.dataset.prov),file));
+   list.querySelectorAll("[data-prov]").forEach(b=>b.onclick=()=>safeOpen(b.textContent,()=>proverbDetailScreen(SYRIAN_PROVERBS.find(p=>p.id===b.dataset.prov),file)));
   };
   root.querySelector("#provSearch").oninput=render;
   root.querySelector("#provTopic").onchange=render;render();
@@ -1330,7 +1365,8 @@ function textToolScreen(kind,prefill,file){
    out=root.querySelector("#toolOut");let currentFile=file||null;
   root.querySelector("#toolFile").onchange=e=>{
    const f=saved[+e.target.value];if(!f)return;currentFile=f;
-   ta.value=typeof structureText==="function"?structureText(f):"";
+   try{ta.value=typeof structureText==="function"?structureText(f):"";}
+   catch(err){ta.value="";msg.textContent="تعذّر تحميل هيكل هذا الملف المحفوظ؛ الصق النص يدويًا أو اختر ملفًا آخر.";return;}
    msg.textContent="حُمّل هيكل الملف؛ اضغط الفحص.";};
   root.querySelector("#toolRun").onclick=()=>{
    if(!ta.value.trim()){msg.textContent="الصق نصًا أو حمّل ملف عظة أولًا.";ta.focus();return;}
@@ -1526,7 +1562,8 @@ async function villageDetailScreen(x,file){
  await loadBooks();
  const b=bookByCode(x.code),name=b?shortName(b):x.code;
  const ref=`${name} ${x.ch}: ${verseRange(x.from,x.to)}`;
- const vs=await versesOf(x.code,x.ch,x.from,x.to),verseText=vs.join(" ");
+ let vs=[];try{vs=await versesOf(x.code,x.ch,x.from,x.to);}catch(e){}
+ const verseText=vs.join(" ");
  const allFiles=typeof files!=="undefined"?files:[];
  const html=card(`<span class="badge">مثال من الريف السوري — ليس نصًا كتابيًا</span>
  <h2>${E(x.title)}</h2>
@@ -1534,7 +1571,7 @@ async function villageDetailScreen(x,file){
  <p>${E(x.story)}</p>
  <p><b>مكانه في العظة:</b> ${E(x.use)}</p>
  <h3>النص الكتابي المناسب</h3>
- <p class="verse">«${E(verseText)}»</p>
+ ${verseText?`<p class="verse">«${E(verseText)}»</p>`:'<div class="warn">تعذّر جلب آية الشاهد الآن (اتصال ضعيف أو بيانات غير محمّلة بعد)؛ المثال ظاهر، وأعد فتحه باتصال جيد أو بعد «التحميل دون إنترنت» لتظهر الآية حرفيًا.</div>'}
  <p class="mut">(${E(ref)}) — الآية حرفيًا من ترجمة فاندايك العربية؛ المثال وحده من حياة قرانا.</p>
  <button id="vilCopy">نسخ المثال مع الآية</button>
  <h3>إدراجه بمكانه في العظة</h3>
@@ -1583,8 +1620,7 @@ function villageScreen(file){
    list.innerHTML=found.map(x=>`<button class="filebtn" data-vil="${x.id}">
     🌾 ${E(x.title)} — ${E(x.topic)}</button>`).join("")||
     '<p class="mut">لا مثال مطابق؛ جرّب كلمة أخرى.</p>';
-   list.querySelectorAll("[data-vil]").forEach(b=>b.onclick=()=>
-    villageDetailScreen(VILLAGE_STORIES.find(x=>x.id===b.dataset.vil),file));
+   list.querySelectorAll("[data-vil]").forEach(b=>b.onclick=()=>safeOpen(b.textContent,()=>villageDetailScreen(VILLAGE_STORIES.find(x=>x.id===b.dataset.vil),file)));
   };
   root.querySelector("#vilSearch").oninput=render;
   root.querySelector("#vilTopic").onchange=render;render();
@@ -1626,7 +1662,9 @@ function cornerstoneSuggestion(passageVerses,ref,central){
 async function cornerstoneScreen(file){
  const allFiles=typeof files!=="undefined"?files:[];
  let current=file||allFiles[0]||null;
- const initial=current&&typeof structureText==="function"?structureText(current):"";
+ let initial="";
+ try{initial=current&&typeof structureText==="function"?structureText(current):"";}
+ catch(e){initial="";}
  const html=card(`<span class="badge">Gado · S.R.S</span>
  <h2>حجر الزاوية</h2>
  <p class="mut">فحص ختام العظة: هل يربط السامع بالمسيح صراحة، أم تنتهي العظة
@@ -1642,7 +1680,8 @@ async function cornerstoneScreen(file){
   const sel=root.querySelector("#csFile"),ta=root.querySelector("#csText"),
    out=root.querySelector("#csOut");
   sel.onchange=()=>{current=allFiles[+sel.value]||null;
-   if(current&&typeof structureText==="function")ta.value=structureText(current);};
+   try{if(current&&typeof structureText==="function")ta.value=structureText(current);}
+   catch(e){ta.value="";out.innerHTML='<p class="warn">تعذّر تحميل هيكل هذا الملف المحفوظ؛ الصق نص العظة أو خاتمتها يدويًا.</p>';}};
   root.querySelector("#csCheck").onclick=async()=>{
    if(!ta.value.trim()){out.innerHTML='<p class="warn">الصق نصًا أو اختر ملف عظة أولًا.</p>';return;}
    const rep=cornerstoneAnalyze(ta.value);
@@ -1946,13 +1985,13 @@ async function storyVerse(x){
   await loadBooks();
   const b=bookByCode(x.code),name=b?shortName(b):x.code;
   const ref=`${name} ${x.ch}: ${verseRange(x.from,x.to||x.from)}`;
-  const vs=await versesOf(x.code,x.ch,x.from,x.to||x.from);
-  return {ref,verseText:vs.join(" ")};
+  let vs=[];try{vs=await versesOf(x.code,x.ch,x.from,x.to||x.from);}catch(e){}
+  return {ref,verseText:vs.join(" "),verseError:!vs.length};
  }
  return {ref:x.ref||"بلا شاهد محدد",verseText:""};
 }
 async function storyDetailScreen(x,file){
- const {ref,verseText}=await storyVerse(x);
+ const {ref,verseText,verseError}=await storyVerse(x);
  const allFiles=typeof files!=="undefined"?files:[];
  const html=card(`<span class="badge">${x.mine?"⭐ قصتي · ":""}قصة ${E(x.kind)}${x.kind==="توضيحية"?" — ليست نصًا كتابيًا":" — تُروى بأمانة مع شاهدها"}</span>
  <h2>${E(x.title)}</h2>
@@ -1963,6 +2002,7 @@ async function storyDetailScreen(x,file){
  ${verseText?`<h3>النص الكتابي المناسب</h3>
  <p class="verse">«${E(verseText)}»</p>
  <p class="mut">(${E(ref)}) — الآية حرفيًا من ترجمة فاندايك العربية؛ القصة ${x.kind==="كتابية"?"ملخص أمين لروايتها الكتابية":"توضيحية لا نص كتابي ولا تُنسب وقائعها لأشخاص حقيقيين دون مصدر"}.</p>`
+ :verseError?`<div class="warn">تعذّر جلب آية الشاهد (${E(ref)}) الآن — اتصال ضعيف أو بيانات غير محمّلة بعد. القصة ظاهرة كاملة، وأعد فتحها باتصال جيد أو بعد «التحميل دون إنترنت» لتظهر الآية حرفيًا من فاندايك.</div>`
  :`<p class="mut">الشاهد المرتبط: ${E(ref)} — أضف رمز السفر والإصحاح والآية عند تحرير قصتك لعرض الآية حرفيًا من فاندايك.</p>`}
  <button id="stCopy">نسخ القصة مع الآية</button>
  <h3>إدراجها بمكانها في العظة</h3>
@@ -2067,12 +2107,11 @@ function storiesScreen(file){
    list.innerHTML=found.map(x=>`<button class="filebtn" data-story="${x.id}">
     ${x.mine?"⭐":"📖"} ${E(x.title)} — ${E(x.topic)} · ${E(x.kind)} · ${E(STORY_PLACES[x.place]||"")}</button>`).join("")||
     '<p class="mut">لا قصة مطابقة؛ جرّب كلمة أخرى.</p>';
-   list.querySelectorAll("[data-story]").forEach(b=>b.onclick=()=>
-    storyDetailScreen(allStories().find(x=>x.id===b.dataset.story),file));
+   list.querySelectorAll("[data-story]").forEach(b=>b.onclick=()=>safeOpen(b.textContent,()=>storyDetailScreen(allStories().find(x=>x.id===b.dataset.story),file)));
   };
   ["#stSearch"].forEach(s=>root.querySelector(s).oninput=render);
   ["#stKind","#stTopic","#stPlaceF","#stMine"].forEach(s=>root.querySelector(s).onchange=render);
-  root.querySelector("#stAdd").onclick=()=>storyAddScreen(file);
+  root.querySelector("#stAdd").onclick=()=>safeOpen("أضف قصتي الخاصة",()=>storyAddScreen(file));
   root.querySelector("#stExport").onclick=()=>{
    const n=exportMyStories();msg.textContent=n?`صُدّرت ${n} قصة من قصصك.`:"لا قصص خاصة بعد لتصديرها.";};
   const input=root.querySelector("#stImport");
@@ -2180,8 +2219,7 @@ function referencesScreen(){
    list.innerHTML=found.map(r=>`<button class="filebtn" data-ref="${r.id}">
     📚 ${E(r.title)} — ${E(r.cat)}</button>`).join("")||
     '<p class="mut">لا مرجع مطابق؛ جرّب كلمة أخرى.</p>';
-   list.querySelectorAll("[data-ref]").forEach(b=>b.onclick=()=>
-    referenceDetailScreen(REFERENCE_LIBRARY.find(r=>r.id===b.dataset.ref)));
+   list.querySelectorAll("[data-ref]").forEach(b=>b.onclick=()=>safeOpen(b.textContent,()=>referenceDetailScreen(REFERENCE_LIBRARY.find(r=>r.id===b.dataset.ref))));
   };
   root.querySelector("#refSearch").oninput=render;
   root.querySelector("#refCat").onchange=render;render();
@@ -2278,19 +2316,20 @@ async function apoVerse(x){
   await loadBooks();
   const b=bookByCode(x.code),name=b?shortName(b):x.code;
   const ref=`${name} ${x.ch}: ${verseRange(x.from,x.to||x.from)}`;
-  const vs=await versesOf(x.code,x.ch,x.from,x.to||x.from);
-  return {ref,verseText:vs.join(" ")};
+  let vs=[];try{vs=await versesOf(x.code,x.ch,x.from,x.to||x.from);}catch(e){}
+  return {ref,verseText:vs.join(" "),verseError:!vs.length};
  }
  return {ref:x.ref||"",verseText:""};
 }
 async function apoDetailScreen(x){
- const {ref,verseText}=await apoVerse(x);
+ const {ref,verseText,verseError}=await apoVerse(x);
  const html=card(`<span class="badge">${x.mine?"⭐ سؤالي · ":""}${E(x.cat)} — ${E(x.topic)}</span>
  <h2>${E(x.title)}</h2>
  <h3>السؤال / الشبهة</h3><p>${E(x.question)}</p>
  <h3>ما يقوله النص صراحة</h3><p>${E(x.textSays)}</p>
  ${verseText?`<p class="verse">«${E(verseText)}»</p>
  <p class="mut">(${E(ref)}) — الآية حرفيًا من ترجمة فاندايك العربية من بيانات التطبيق.</p>`
+ :verseError?`<div class="warn">تعذّر جلب آية الشاهد (${E(ref)}) الآن — اتصال ضعيف أو بيانات غير محمّلة بعد. السؤال والرد ظاهران كاملين، وأعد فتحه باتصال جيد أو بعد «التحميل دون إنترنت» لتظهر الآية حرفيًا من فاندايك.</div>`
  :(ref?`<p class="mut">الشاهد المرتبط: ${E(ref)} — أضف رمز السفر والإصحاح والآية عند تحرير سؤالك لعرض الآية حرفيًا من فاندايك؛ لا اقتباس من الذاكرة.</p>`:"")}
  <h3>الرد / التوضيح</h3><p>${E(x.answer)}</p>
  <h3>تمييز نص / استنتاج / رأي</h3><p>${E(x.distinguish)}</p>
@@ -2325,8 +2364,7 @@ function apoCategoryScreen(cat){
    items.filter(x=>x.topic===t).map(x=>`<button class="filebtn" data-apo="${x.id}">${x.mine?"⭐":"🛡️"} ${E(x.title)}</button>`).join("")
   }</div>`).join("")}`);
  return openScr(cat,html,root=>{
-  root.querySelectorAll("[data-apo]").forEach(b=>b.onclick=()=>
-   apoDetailScreen(allApologetics().find(x=>x.id===b.dataset.apo)));
+  root.querySelectorAll("[data-apo]").forEach(b=>b.onclick=()=>safeOpen(b.textContent,()=>apoDetailScreen(allApologetics().find(x=>x.id===b.dataset.apo))));
  },"apo-cat:"+cat+":"+Date.now());
 }
 function apoAddScreen(){
@@ -2401,8 +2439,7 @@ function apologeticsScreen(){
  return openScr("الشبهات والدفاعيات",html,root=>{
   const list=root.querySelector("#apoList"),count=root.querySelector("#apoCount"),
    msg=root.querySelector("#apoMsg");
-  root.querySelectorAll("[data-apo-cat]").forEach(b=>b.onclick=()=>
-   apoCategoryScreen(b.dataset.apoCat));
+  root.querySelectorAll("[data-apo-cat]").forEach(b=>b.onclick=()=>safeOpen(b.textContent,()=>apoCategoryScreen(b.dataset.apoCat)));
   const render=()=>{
    const found=apoFilter(allApologetics(),{q:root.querySelector("#apoSearch").value,
     cat:root.querySelector("#apoCat").value,topic:root.querySelector("#apoTopic").value,
@@ -2411,12 +2448,11 @@ function apologeticsScreen(){
    list.innerHTML=found.map(x=>`<button class="filebtn" data-apo="${x.id}">
     ${x.mine?"⭐":"🛡️"} ${E(x.title)} — ${E(x.cat)} · ${E(x.topic)}</button>`).join("")||
     '<p class="mut">لا سؤال مطابق؛ جرّب كلمة أخرى.</p>';
-   list.querySelectorAll("[data-apo]").forEach(b=>b.onclick=()=>
-    apoDetailScreen(allApologetics().find(x=>x.id===b.dataset.apo)));
+   list.querySelectorAll("[data-apo]").forEach(b=>b.onclick=()=>safeOpen(b.textContent,()=>apoDetailScreen(allApologetics().find(x=>x.id===b.dataset.apo))));
   };
   root.querySelector("#apoSearch").oninput=render;
   ["#apoCat","#apoTopic","#apoMine"].forEach(s=>root.querySelector(s).onchange=render);
-  root.querySelector("#apoAdd").onclick=()=>apoAddScreen();
+  root.querySelector("#apoAdd").onclick=()=>safeOpen("أضف سؤالي الدفاعي",()=>apoAddScreen());
   root.querySelector("#apoExport").onclick=()=>{
    const n=exportMyApo();msg.textContent=n?`صُدّرت ${n} من أسئلتك الدفاعية.`:"لا أسئلة خاصة بعد لتصديرها.";};
   const input=root.querySelector("#apoImport");
@@ -2444,7 +2480,8 @@ async function refVersesHtml(refs){
  for(const r of refs||[]){
   const vs=await versesOf(r[0],r[1],r[2],r[3]).catch(()=>[]);
   html+=`<div class="card"><b class="gold">${E(r[4]||"")}</b>`+
-   vs.map((v,i)=>`<p>«${E(v)}» <span class="mut">(${r[1]}: ${r[2]+i})</span></p>`).join("")+
+   (vs.length?vs.map((v,i)=>`<p>«${E(v)}» <span class="mut">(${r[1]}: ${r[2]+i})</span></p>`).join("")
+    :'<div class="warn">تعذّر جلب آيات هذا الشاهد الآن (اتصال ضعيف أو بيانات غير محمّلة بعد)؛ أعد فتح البطاقة باتصال جيد أو بعد «التحميل دون إنترنت».</div>')+
    `<p class="mut">الآيات حرفيًا من ترجمة فاندايك العربية.</p></div>`;}
  return html;}
 async function refVersesText(refs){
@@ -2470,8 +2507,7 @@ function catalogScreen(title,intro,items,opts){
     root.querySelector("[data-cat-c]").value);
    list.innerHTML=`<p class="mut">${found.length} نتيجة</p>`+found.map(x=>
     `<button class="filebtn" data-cat-id="${E(x.id)}">${E(x.title)} <span class="badge">${E(x.cat)}</span></button>`).join("");
-   list.querySelectorAll("[data-cat-id]").forEach(b=>b.onclick=()=>{
-    const x=items.find(y=>y.id===b.dataset.catId);catalogDetailScreen(title,x,opts);});};
+   list.querySelectorAll("[data-cat-id]").forEach(b=>b.onclick=()=>{const x=items.find(y=>y.id===b.dataset.catId);safeOpen(b.textContent,()=>catalogDetailScreen(title,x,opts));});};
   root.querySelector("[data-cat-q]").oninput=draw;
   root.querySelector("[data-cat-c]").onchange=draw;draw();});}
 async function catalogDetailScreen(parentTitle,x,opts){
@@ -2515,8 +2551,7 @@ async function rootsScreen(){
      `<button class="filebtn" data-root-i="${i}"><b dir="auto">${E(e.lemma)}</b> ${E(e.tr||"")}
      <span class="badge">${lang==="h"?"H":"G"}${e.num}</span>
      <span class="badge">${e.refs.length} موضعًا</span></button>`).join("");
-    list.querySelectorAll("[data-root-i]").forEach(b=>b.onclick=()=>
-     rootEntryScreen(lang,res.entries[+b.dataset.rootI]));
+    list.querySelectorAll("[data-root-i]").forEach(b=>b.onclick=()=>safeOpen(b.textContent,()=>rootEntryScreen(lang,res.entries[+b.dataset.rootI])));
    }catch(err){msg.textContent="تعذّر تحميل بيانات الجذور؛ تأكد من الاتصال أو حمّل التطبيق كاملًا للعمل دون اتصال.";}};});}
 function rootEntryScreen(lang,e){
  const booksIn=[...new Set(e.refs.map(rc=>origRefDecode(rc).code))];
@@ -2615,9 +2650,9 @@ function paulWire(root){
  root.querySelectorAll("[data-paul-stop]").forEach(b=>b.onclick=()=>{
   const [jid,i]=b.dataset.paulStop.split("|");
   const j=PAUL_JOURNEYS.find(x=>x.id===jid),s=j.stops[+i];
-  catalogDetailScreen(j.title,{id:jid+i,cat:j.cat,title:s[0],
+  safeOpen(s[0],()=>catalogDetailScreen(j.title,{id:jid+i,cat:j.cat,title:s[0],
    body:s[5]+(s[4]?` المسافة من المحطة السابقة نحو ${s[4]} كم (تقريبية).`:""),
-   refs:[["ACT",s[1],s[2],s[3],"أعمال الرسل "+s[1]+": "+s[2]+"-"+s[3]]]});});}
+   refs:[["ACT",s[1],s[2],s[3],"أعمال الرسل "+s[1]+": "+s[2]+"-"+s[3]]]}));});}
 
 
 /* ---- 4) سلسلة عظات ---- */
@@ -3001,9 +3036,32 @@ function blessingsScreen(){
   `${BIBLE_BLESSINGS.length} بركة من الكتاب مصنفة بالمناسبة، بنصها حرفيًا من فاندايك وموضعها ومتى تُعلن، مع نسخ وطباعة. نعلنها باسم الرب يسوع، كهنوت كل المؤمنين.`,
   BIBLE_BLESSINGS,{note:"البركة إعلان كلمة الله ووعدها، لا قوة في صيغة أو شخص؛ الله هو الذي يبارك."});}
 
+function openErrorScreen(label,fn,err){
+ const title=String(label||"القسم").replace(/^[^\u0600-\u06FFA-Za-z]+/,"").trim()||"القسم";
+ return openScr(title,card(`<h2>${E(title)}</h2>
+ <div class="warn"><b>تعذّر فتح هذا القسم الآن.</b><br>
+ غالبًا السبب اتصال ضعيف أو بيانات لم تُحمّل بعد على هذا الجهاز، أو ملف محفوظ قديم تنقصه حقول.
+ ملفات عظاتك المحفوظة لم تُمس.</div>
+ <p class="mut">${E(err&&err.message?err.message:String(err||""))}</p>
+ <p>جرّب «إعادة المحاولة». وإن تكرر، افتح «التحميل دون إنترنت» من الرئيسية مرة واحدة باتصال جيد
+ حتى تُحفظ بيانات الكتاب على هاتفك، ثم ارجع إلى هنا.</p>
+ <button class="primary" id="featRetry">إعادة المحاولة</button>`),
+ root=>{const rb=root.querySelector("#featRetry");
+  if(rb)rb.onclick=()=>safeOpen(label,fn);},"feat-error:"+Date.now());
+}
+function safeOpen(label,fn){
+ // شاشة تحميل فورية حتى لا يبدو الزر ميتًا أثناء جلب الآيات/البيانات
+ if(typeof window!=="undefined"&&typeof window.__safeAsync==="function")
+  return window.__safeAsync(label,fn,err=>openErrorScreen(label,fn,err));
+ try{
+  const r=fn();
+  if(r&&typeof r.catch==="function")r.catch(err=>{console.warn(err);openErrorScreen(label,fn,err);});
+  return r;
+ }catch(err){console.warn(err);return openErrorScreen(label,fn,err);}
+}
 function mkBtn(label,fn){
  const b=document.createElement("button");b.type="button";b.className="filebtn";
- b.textContent=label;b.onclick=fn;return b;
+ b.textContent=label;b.onclick=()=>safeOpen(label,fn);return b;
 }
 function rootButtons(menu,isHome){
  if(!menu||menu.querySelector("[data-feat-root]"))return;
@@ -3074,7 +3132,7 @@ function fileButtons(menu,f){
  if(!menu||!f||menu.querySelector("[data-feat-file]"))return;
  const add=(label,fn)=>{const b=mkBtn(label,fn);b.dataset.featFile="1";menu.appendChild(b);};
  add("⚖️ ميزان النص لهذه العظة",async()=>{
-  const vs=await versesOf(f.book,f.chapter,f.from,f.to);
+  let vs=[];try{vs=await versesOf(f.book,f.chapter,f.from,f.to);}catch(e){}
   balanceScreen(typeof structureText==="function"?structureText(f):"",vs);});
  add("🧠 ذاكرة الخادم: هل كررت نصًا أو محورًا؟",()=>{
   const cand={id:f.id,book:f.book,chapter:f.chapter,from:f.from,to:f.to,

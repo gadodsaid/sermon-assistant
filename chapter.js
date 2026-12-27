@@ -26,17 +26,19 @@ let _chapterPlacesP = null, _chapterImagesP = null;
 const _chapterBibleCache = {};
 function loadChapterPlaces() {
   if (!_chapterPlacesP)
-    _chapterPlacesP = fetch("chapter-places.json").then(r => r.json());
+    _chapterPlacesP = fetchJsonRetry("chapter-places.json")
+      .catch(e => { _chapterPlacesP = null; throw e; });
   return _chapterPlacesP;
 }
 function loadChapterImages() {
   if (!_chapterImagesP)
-    _chapterImagesP = fetch("chapter-images.json").then(r => r.json());
+    _chapterImagesP = fetchJsonRetry("chapter-images.json")
+      .catch(e => { _chapterImagesP = null; throw e; });
   return _chapterImagesP;
 }
 async function chapterBible(code) {
   if (!_chapterBibleCache[code])
-    _chapterBibleCache[code] = await (await fetch("bible/" + code + ".json")).json();
+    _chapterBibleCache[code] = await fetchJsonRetry("bible/" + code + ".json");
   return _chapterBibleCache[code];
 }
 function chapterBook(code) { return books.find(b => b.code === code); }

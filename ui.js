@@ -136,7 +136,18 @@ function makeMenu(heading){
 function launcher(label,onClick,className){
  const b=document.createElement("button");
  b.type="button";b.className=className||"filebtn";b.textContent=label;
- b.onclick=onClick;return b;
+ b.onclick=()=>{
+  // تغذية راجعة فورية لأزرار الأقسام حتى لا تبدو ميتة أثناء الجلب
+  if(typeof window.__safeAsync==="function"&&!/نسخ/.test(label))
+   return window.__safeAsync(label,onClick);
+  try{const r=onClick();
+   if(r&&typeof r.catch==="function")r.catch(err=>{console.warn(err);
+    if(typeof toast==="function")toast("تعذّر فتح هذا القسم؛ جرّب مرة ثانية");});
+   return r;
+  }catch(err){console.warn(err);
+   if(typeof toast==="function")toast("تعذّر فتح هذا القسم؛ جرّب مرة ثانية");}
+ };
+ return b;
 }
 function openSection(title,nodes,key,opts){
  const box=document.createElement("div");

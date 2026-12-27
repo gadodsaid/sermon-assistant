@@ -113,14 +113,37 @@ async function showEntry(entry,mode){
  suppress=true;
  let renderPromise;
  try{renderPromise=entry.render();}
+ catch(e){renderPromise=Promise.reject(e);}
  finally{suppress=false;}
- await renderPromise;
+ try{
+  await renderPromise;
+ }catch(err){
+  // خطأ رسم/جلب لا يجوز أن يعلّق الشاشة على «جارٍ الفتح» ولا أن يقتل زر الرجوع.
+  console.warn(err);
+  if(seq===renderSeq){
+   const app=$("#app");
+   if(app)app.innerHTML=(entry.root?"":backHtml)+
+    '<div class="card"><h2>تعذّر فتح هذه الشاشة</h2>'+
+    '<p class="mut">غالبًا السبب اتصال ضعيف أو بيانات لم تُحمّل بعد على هذا الجهاز. '+
+    'ملفات عظاتك المحفوظة لم تُمس. جرّب إعادة المحاولة، أو ارجع بزر الرجوع، '+
+    'أو افتح «التحميل دون إنترنت» من الرئيسية مرة واحدة باتصال جيد.</p>'+
+    '<p class="mut">'+esc(err&&err.message?err.message:String(err))+'</p>'+
+    '<button type="button" class="primary" data-screen-retry="1">إعادة المحاولة</button></div>';
+   const rb=app&&app.querySelector("[data-screen-retry]");
+   if(rb)rb.onclick=()=>{showEntry(entry,"top");};
+   if(app&&!entry.root&&!app.querySelector(".back,.screen-back"))
+    app.insertAdjacentHTML("afterbegin",backHtml);
+  }
+  navBusy=false;
+  return;
+ }
  if(seq!==renderSeq){
   // رسم قديم غير متزامن كتب فوق شاشة أحدث (رجوع سريع): أعد عرض الحالية
+  navBusy=false;
   if(current&&current!==entry&&!entry.__raceFixed){entry.__raceFixed=true;await showEntry(current,"restore");}
   return;
  }
- postProcess(entry,mode);
+ try{postProcess(entry,mode);}catch(err){console.warn(err);}
  navBusy=false;
  const y=mode==="restore"||mode==="preserve"?(entry.scroll||0):0;
  if(mode==="top"){
@@ -182,7 +205,8 @@ async function openScreen(title,html,wire,opts){
   else app.insertAdjacentHTML("beforeend",html||"");
   if(wire)await wire(app);
  };
- commit(entry,!!opts.replace);
+ // شاشة التحميل المؤقتة تُستبدل بالشاشة الحقيقية حتى لا يرجع المستخدم إليها
+ commit(entry,!!opts.replace||!!(current&&current.isLoadingPlaceholder));
  entry.returnScroll=(navStack[navIndex-1]&&navStack[navIndex-1].scroll)||0;
  await showEntry(entry,"top");
  return entry;
@@ -211,7 +235,7 @@ render=async function(){
  }
  const entry=makeStateEntry(snap);
  if(rootFromDetail){entry.root=false;entry.isRootView=true;}
- commit(entry);
+ commit(entry,!!(current&&current.isLoadingPlaceholder));
  await showEntry(entry,"top");
 };
 
@@ -252,7 +276,19 @@ offlineCoreFiles=function(){
 };
 
 async function goBack(){
- if(navIndex<=0||navBusy)return false;
+ if(navIndex<=0)return false;
+ if(navBusy){
+  // إن علق علم الانشغال بسبب خطأ سابق، لا نترك الرجوع ميتًا: ننتظر لحظة
+  // قصيرة لاكتمال رسم جارٍ فعلًا، ثم نكمل الرجوع داخليًا بالقوة.
+  await new Promise(r=>setTimeout(r,450));
+  if(navBusy){
+   navBusy=false;captureForm(current);navIndex--;
+   try{history.replaceState({__screenIndex:navIndex},"","#/screen/"+navIndex);}catch(e){}
+   await showEntry(navStack[navIndex],"restore");
+   return true;
+  }
+  if(navIndex<=0)return false;
+ }
  if(current&&current.historyPushed&&history.state&&history.state.__screenIndex===navIndex){
   navBusy=true;
   history.back();
@@ -287,6 +323,7 @@ window.addEventListener("popstate",async e=>{
   return;
  }
  if(target==null||target===navIndex||!navStack[target]){navBusy=false;return;}
+ navBusy=false;
  captureForm(current);navIndex=target;
  await showEntry(navStack[navIndex],"restore");
 });
@@ -352,5 +389,68 @@ navStack=[initial];navIndex=0;current=initial;
 try{history.replaceState({__screenIndex:0},"","#/screen/0");initial.historyPushed=true;}
 catch(e){initial.historyPushed=false;}
 showEntry(initial,"top");
-window.__screens={openScreen,goBack,stack:()=>navStack.map(x=>x.key),index:()=>navIndex};
+// تغذية راجعة فورية: أي زر يفتح شاشة بعد جلب بيانات يظهر تحميلًا فورًا
+// بدل أن يبدو ميتًا على اتصال ضعيف، ثم تُستبدل شاشة التحميل بالحقيقية.
+function beginLoading(title){
+ const clean=String(title||"القسم").replace(/^[^\u0600-\u06FFA-Za-z]+/,"").trim()||"القسم";
+ const entry={kind:"custom",key:"loading:"+Date.now()+":"+clean,title:clean,root:false,
+  scroll:0,isLoadingPlaceholder:true,returnOnRender:true,
+  stateSnapshot:clone(relevantState())};
+ entry.render=async()=>{
+  const app=$("#app");
+  app.innerHTML=backHtml+'<h1 class="screen-title">'+esc(clean)+'</h1>'+
+   '<div class="card"><p class="screen-loading" aria-live="polite">جارٍ فتح «'+esc(clean)+'»…</p>'+
+   '<p class="mut">إن طال الانتظار فالاتصال ضعيف أو البيانات تُحمّل أول مرة على هذا الجهاز؛ '+
+   'انتظر قليلًا أو ارجع بزر الرجوع. ملفات عظاتك المحفوظة لم تُمس.</p></div>';
+ };
+ commit(entry);
+ showEntry(entry,"top");
+ return entry;
+}
+function loadingErrorScreen(title,err){
+ const clean=String(title||"القسم").replace(/^[^\u0600-\u06FFA-Za-z]+/,"").trim()||"القسم";
+ return openScreen(clean,'<div class="card"><h2>تعذّر فتح «'+esc(clean)+'» الآن</h2>'+
+  '<p class="mut">غالبًا السبب اتصال ضعيف أو بيانات لم تُحمّل بعد على هذا الجهاز، '+
+  'أو ملف محفوظ قديم تنقصه حقول. ملفات عظاتك المحفوظة لم تُمس.</p>'+
+  '<p class="mut">'+esc(err&&err.message?err.message:String(err||""))+'</p>'+
+  '<p>ارجع بزر الرجوع وجرّب مرة ثانية، أو افتح «التحميل دون إنترنت» من الرئيسية '+
+  'مرة واحدة باتصال جيد حتى تُحفظ بيانات الكتاب على هاتفك، ثم ارجع إلى هنا.</p></div>',
+  null,{key:"open-error:"+Date.now(),returnOnRender:true});
+}
+function safeAsync(label,fn,onError){
+ const ph=beginLoading(label);
+ const fail=err=>{console.warn(err);
+  if(onError){try{return onError(err);}catch(e){console.warn(e);}}
+  return loadingErrorScreen(label,err);};
+ try{
+  const r=fn();
+  // بعض الدوال تفتح شاشة دون أن تعيد وعدًا، وفتح الشاشة نفسه غير متزامن:
+  // ننتظر لحظة قبل الحكم أن المهمة لم تفتح شيئًا، حتى لا نلغي فتحًا جارٍ.
+  const cleanup=()=>setTimeout(()=>{if(current===ph)goBack();},400);
+  if(r&&typeof r.then==="function"){
+   return r.then(v=>{cleanup();return v;},fail);
+  }
+  cleanup();
+  return r;
+ }catch(err){return fail(err);}
+}
+window.__beginLoading=beginLoading;
+window.__safeAsync=safeAsync;
+// شبكة أمان أخيرة: رفض غير ملتقط بعد نقرة زر لا يترك الزر ميتًا بصمت
+let lastClick=null;
+document.addEventListener("click",e=>{
+ const b=e.target.closest?e.target.closest("button"):null;
+ if(!b)return;
+ lastClick={label:(b.textContent||"").replace(/\s+/g," ").trim().slice(0,90),
+  at:Date.now(),key:current?current.key:null};
+},true);
+window.addEventListener("unhandledrejection",e=>{
+ const lc=lastClick;
+ if(!lc||Date.now()-lc.at>30000)return;
+ if(current&&!current.isLoadingPlaceholder&&current.key!==lc.key)return;
+ lastClick=null;
+ loadingErrorScreen(lc.label,e.reason);
+});
+window.__screens={openScreen,goBack,beginLoading,safeAsync,
+ stack:()=>navStack.map(x=>x.key),index:()=>navIndex};
 })();

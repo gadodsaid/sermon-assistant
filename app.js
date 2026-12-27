@@ -1,3 +1,4 @@
+/* © 2026 مساعد بناء العظات — Gado · S.R.S · فكرة Samuel Samaan. المحتوى الأصلي محمي ولا يجوز نسخه أو إعادة نشره دون إذن؛ المصادر الحرة بتراخيصها (LICENSE.txt). */
 // مساعد بناء العظات — تطبيق مستقل، البيانات على الهاتف
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -5,22 +6,54 @@ const LS="sermon-assistant-v1", LS_AI="sermon-assistant-ai";
 let books=[], bookCache={}, state={view:"home",fileId:null,tab:"structure"};
 const LS_TOMB="sermon-deleted-v1";
 function tombstones(){try{const t=JSON.parse(localStorage.getItem(LS_TOMB));return Array.isArray(t)?t:[];}catch(e){return[];}}
-function addTombstone(id){const t=tombstones();if(!t.includes(id)){t.push(id);localStorage.setItem(LS_TOMB,JSON.stringify(t));}}
+function storageFailAlert(what){const m="تعذّر حفظ "+(what||"البيانات")+" محليًا؛ قد تكون مساحة المتصفح ممتلئة. نزّل نسخة احتياطية كاملة من «حماية عظاتي» وحرّر مساحة ثم أعد المحاولة. لم يُحذف شيء تلقائيًا.";
+ if(window.__features&&window.__features.storageAlert)return window.__features.storageAlert(m);
+ try{toast("⚠️ "+m);}catch(e){} return false;}
+function addTombstone(id){const t=tombstones();if(!t.includes(id)){t.push(id);
+ try{localStorage.setItem(LS_TOMB,JSON.stringify(t));}catch(e){storageFailAlert("سجل المحذوفات");}}}
 function loadFiles(){
  const tomb=new Set(tombstones());
  try{const f=JSON.parse(localStorage.getItem(LS)); if(Array.isArray(f)) return f.filter(x=>x&&!tomb.has(x.id));}catch(e){}
  return JSON.parse(JSON.stringify(SEED_FILES)).filter(x=>!tomb.has(x.id));
 }
 let files=loadFiles();
-function saveFiles(){localStorage.setItem(LS,JSON.stringify(files));}
+function saveFiles(){try{localStorage.setItem(LS,JSON.stringify(files));return true;}catch(e){return storageFailAlert("ملفات العظات");}}
 saveFiles();
 function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",2200);}
-async function loadBooks(){if(!books.length) books=await (await fetch("bible/books.json")).json(); return books;}
-async function loadBook(code){if(!bookCache[code]) bookCache[code]=await (await fetch("bible/"+code+".json")).json(); return bookCache[code];}
+// قائمة الأسفار مضمّنة احتياطيًا حتى لا يموت التطبيق كله إن تعذّر جلب books.json
+// (اتصال ضعيف أو أول فتح على نطاق جديد قبل اكتمال التخزين دون إنترنت).
+const BOOKS_FALLBACK=[{"code":"GEN","name":"اَلتَّكْوِينُ","chapters":50},{"code":"EXO","name":"اَلْخُرُوجُ","chapters":40},{"code":"LEV","name":"اَللَّاوِيِّينَ","chapters":27},{"code":"NUM","name":"اَلْعَدَد","chapters":36},{"code":"DEU","name":"اَلتَّثْنِيَة","chapters":34},{"code":"JOS","name":"يَشُوع","chapters":24},{"code":"JDG","name":"اَلْقُضَاة","chapters":21},{"code":"RUT","name":"رَاعُوث","chapters":4},{"code":"1SA","name":"صَمُوئِيلَ ٱلْأَوَّلُ","chapters":31},{"code":"2SA","name":"صَمُوئِيلَ ٱلثَّانِي","chapters":24},{"code":"1KI","name":"اَلْمُلُوكِ ٱلْأَوَّلُ","chapters":22},{"code":"2KI","name":"اَلْمُلُوكِ ٱلثَّانِي","chapters":25},{"code":"1CH","name":"أَخْبَارِ ٱلْأَيَّامِ ٱلْأَوَّلُ","chapters":29},{"code":"2CH","name":"أَخْبَارِ ٱلْأَيَّامِ ٱلثَّانِي","chapters":36},{"code":"EZR","name":"عَزْرَا","chapters":10},{"code":"NEH","name":"نَحَمْيَا","chapters":13},{"code":"EST","name":"أَسْتِير","chapters":10},{"code":"JOB","name":"أَيُّوبَ","chapters":42},{"code":"PSA","name":"اَلْمَزَامِيرُ","chapters":150},{"code":"PRO","name":"أَمْثَالٌ","chapters":31},{"code":"ECC","name":"اَلْجَامِعَةِ","chapters":12},{"code":"SNG","name":"نَشِيدُ ٱلْأَنْشَادِ","chapters":8},{"code":"ISA","name":"إِشَعْيَاءَ","chapters":66},{"code":"JER","name":"إِرْمِيَا","chapters":52},{"code":"LAM","name":"مَرَاثِي إِرْمِيَا","chapters":5},{"code":"EZK","name":"حِزْقِيَال","chapters":48},{"code":"DAN","name":"دَانِيآل","chapters":12},{"code":"HOS","name":"هُوشَع","chapters":14},{"code":"JOL","name":"يُوئِيل","chapters":3},{"code":"AMO","name":"عَامُوس","chapters":9},{"code":"OBA","name":"عُوبَدْيَا","chapters":1},{"code":"JON","name":"يُونَان","chapters":4},{"code":"MIC","name":"مِيخَا","chapters":7},{"code":"NAM","name":"نَاحُوم","chapters":3},{"code":"HAB","name":"حَبَقُّوق","chapters":3},{"code":"ZEP","name":"صَفَنْيَا","chapters":3},{"code":"HAG","name":"حَجَّي","chapters":2},{"code":"ZEC","name":"زَكَريَّا","chapters":14},{"code":"MAL","name":"مَلَاخِي","chapters":4},{"code":"MAT","name":"إِنْجِيلُ مَتَّى","chapters":28},{"code":"MRK","name":"إِنْجِيلُ مَرْقُسَ","chapters":16},{"code":"LUK","name":"إِنْجِيلُ لُوقَا","chapters":24},{"code":"JHN","name":"إِنْجِيلُ يُوحَنَّا","chapters":21},{"code":"ACT","name":"أَعْمَالُ ٱلرُّسُلِ","chapters":28},{"code":"ROM","name":"رِسَالَةُ بُولُسَ ٱلرَّسُولِ إِلَى أَهْلِ رُومِيَةَ","chapters":16},{"code":"1CO","name":"رِسَالَةُ بُولُسَ ٱلرَّسُولِ ٱلأُولَى إِلَى أَهْلِ كُورِنْثُوسَ","chapters":16},{"code":"2CO","name":"رِسَالَةُ بُولُسَ ٱلرَّسُولِ ٱلثَّانِيةُ إِلَى أَهْلِ كُورِنْثُوسَ","chapters":13},{"code":"GAL","name":"رِسَالَةُ بُولُسَ ٱلرَّسُولِ إِلَى أَهْلِ غَلَاطِيَّةَ","chapters":6},{"code":"EPH","name":"رِسَالَةُ بُولُسَ ٱلرَّسُولِ إِلَى أَهْلِ أَفَسُسَ","chapters":6},{"code":"PHP","name":"رِسَالَةُ بُولُسَ ٱلرَّسُولِ إِلَى أَهْلِ فِيلِبِّي","chapters":4},{"code":"COL","name":"رِسَالَةُ بُولُسَ ٱلرَّسُولِ إِلَى أَهْلِ كُولُوسِّي","chapters":4},{"code":"1TH","name":"رِسَالَةُ بُولُسَ ٱلرَّسُولِ ٱلأُولَى إِلَى أَهْلِ تَسَالُونِيكِي","chapters":5},{"code":"2TH","name":"رِسَالَةُ بُولُسَ ٱلرَّسُولِ ٱلثَّانِيةُ إِلَى أَهْلِ تَسَالُونِيكِي","chapters":3},{"code":"1TI","name":"رِسَالَةُ بُولُسَ ٱلرَّسُولِ ٱلْأُولَى إِلَى تِيمُوثَاوُسَ","chapters":6},{"code":"2TI","name":"رِسَالَةُ بُولُسَ ٱلرَّسُولِ ٱلثَّانِيةُ إِلَى تِيمُوثَاوُسَ","chapters":4},{"code":"TIT","name":"رِسَالَةُ بُولُسَ ٱلرَّسُولِ إِلَى تِيطُسَ","chapters":3},{"code":"PHM","name":"رِسَالَةُ بُولُسَ ٱلرَّسُولِ إِلَى فِلِيمُونَ","chapters":1},{"code":"HEB","name":"اَلرِّسَالَةُ إِلَى ٱلْعِبْرَانِيِّينَ","chapters":13},{"code":"JAS","name":"رِسَالَةُ يَعْقُوبَ","chapters":5},{"code":"1PE","name":"رِسَالَةُ بُطْرُسَ ٱلرَّسُولِ ٱلْأُولَى","chapters":5},{"code":"2PE","name":"رِسَالَةُ بُطْرُسَ ٱلرَّسُولِ ٱلثَّانِيَةُ","chapters":3},{"code":"1JN","name":"رِسَالَةُ يُوحَنَّا ٱلرَّسُولِ ٱلْأُولَى","chapters":5},{"code":"2JN","name":"رِسَالَةُ يُوحَنَّا ٱلرَّسُولِ ٱلثَّانِيَةُ","chapters":1},{"code":"3JN","name":"رِسَالَةُ يُوحَنَّا ٱلرَّسُولِ ٱلثَّالِثَةُ","chapters":1},{"code":"JUD","name":"رِسَالَةُ يَهُوذَا","chapters":1},{"code":"REV","name":"رُؤْيَا يُوحَنَّا ٱللَّاهُوتِيِّ","chapters":22}];
+async function fetchJsonRetry(url){
+ let lastErr=null;
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   const r=await fetch(url);
+   if(!r.ok)throw new Error("HTTP "+r.status+" عند جلب "+url);
+   return await r.json();
+  }catch(e){lastErr=e;if(attempt<2)await new Promise(res=>setTimeout(res,350*(attempt+1)));}
+ }
+ throw lastErr||new Error("تعذّر جلب "+url);
+}
+async function loadBooks(){
+ if(books.length)return books;
+ try{const data=await fetchJsonRetry("bible/books.json");
+  if(Array.isArray(data)&&data.length){books=data;return books;}
+  throw new Error("قائمة أسفار فارغة");
+ }catch(e){books=JSON.parse(JSON.stringify(BOOKS_FALLBACK));return books;}
+}
+async function loadBook(code){
+ if(bookCache[code])return bookCache[code];
+ const data=await fetchJsonRetry("bible/"+code+".json");
+ if(!Array.isArray(data)||!data.length)throw new Error("بيانات سفر "+code+" غير متاحة");
+ bookCache[code]=data;return bookCache[code];
+}
 function shortName(b){return b.name.replace(/[ً-ٰٟ]/g,"").replace(/^رسالة بولس الرسول إلى أهل /,"").replace(/^رسالة بولس الرسول الثانية إلى أهل /,"2 ").replace(/^رسالة بولس الرسول الأولى إلى أهل /,"1 ");}
 async function versesOf(code,ch,from,to){const b=await loadBook(code);const c=b[ch-1]||[];return c.slice(from-1,to);}
 async function refText(code,ch,v){try{const b=await loadBook(code);return (b[ch-1]||[])[v-1]||"";}catch(e){return "";}}
 function bookByCode(code){return books.find(b=>b.code===code);}
+function verseRange(from,to){from=+from;to=+to;return (!to||to<=from)?String(from):from+"-"+to;}
+function refOf(name,ch,from,to){return name+" "+ch+": "+verseRange(from,to);}
+window.verseRange=verseRange;window.refOf=refOf;
 
 async function render(){
  const app=$("#app");
@@ -68,7 +101,7 @@ async function renderHome(app){
   <div id="msg" class="mut"></div>
  </div>
  <h2>ملفات عظات محفوظة</h2><input id="fileSearch" placeholder="ابحث في ملفاتك بالسفر أو العنوان أو التركيز...">
- <div id="saved">${files.map(f=>`<button class="filebtn" data-open="${f.id}">${esc(f.bookName)} ${f.chapter}: ${f.from}-${f.to} — ${esc((f.edited&&f.edited.title)||f.titles[f.chosenTitle]||"")}</button>`).join("")||'<p class="mut">لا ملفات بعد.</p>'}</div>
+ <div id="saved">${files.map(f=>`<button class="filebtn" data-open="${f.id}">${esc(f.bookName)} ${f.chapter}: ${verseRange(f.from,f.to)} — ${esc((f.edited&&f.edited.title)||(f.titles&&f.titles[f.chosenTitle])||"")}</button>`).join("")||'<p class="mut">لا ملفات بعد.</p>'}</div>
  <div class="card">
   <h3>نسخ احتياطي</h3>
   <button id="export">تصدير ملفاتي JSON</button>
@@ -95,15 +128,20 @@ async function renderHome(app){
  fillCh(); chSel.value="10";
  bookSel.onchange=fillCh;
  function sel(){return{code:bookSel.value,ch:+chSel.value,from:+$("#from").value,to:+$("#to").value,occasion:$("#occasion").value,focus:$("#focus").value.trim()};}
- async function valid(s){const b=await loadBook(s.code);const n=(b[s.ch-1]||[]).length;
+ async function valid(s){
+  let b;try{b=await loadBook(s.code);}
+  catch(e){$("#msg").textContent="تعذّر جلب بيانات هذا السفر الآن (اتصال ضعيف أو بيانات غير محمّلة بعد). جرّب مرة ثانية باتصال جيد، أو افتح «التحميل دون إنترنت» من الرئيسية مرة واحدة حتى تُحفظ بيانات الكتاب على هاتفك.";return false;}
+  const n=(b[s.ch-1]||[]).length;
   if(s.from<1||s.to<s.from||s.to>n){$("#msg").textContent=`تنبيه: إصحاح ${s.ch} فيه ${n} آية؛ صحّح أرقام الآيات.`;return false;}return true;}
- $("#preview").onclick=async()=>{const s=sel();if(await valid(s)){state.preview=s;state.view="preview";render();}};
- $("#make").onclick=async()=>{const s=sel();if(!(await valid(s)))return;
+ $("#preview").onclick=async()=>{const s=sel();$("#msg").textContent="جارٍ جلب آيات النص…";
+  if(await valid(s)){$("#msg").textContent="";state.preview=s;state.view="preview";render();}};
+ $("#make").onclick=async()=>{const s=sel();$("#msg").textContent="جارٍ جلب آيات النص…";if(!(await valid(s)))return;
   $("#msg").textContent="جارٍ تجهيز ملف العظة…";
-  try{const f=await generateFile(s);files.unshift(f);saveFiles();state.fileId=f.id;state.tab="structure";state.view="file";render();}
+  try{const f=await generateFile(s);files.unshift(f);saveFiles();const _m=$("#msg");if(_m)_m.textContent="";state.fileId=f.id;state.tab="structure";state.view="file";render();}
   catch(e){$("#msg").textContent="تعذّر التوليد: "+e.message;}};
  document.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>{state.fileId=b.dataset.open;state.tab="structure";state.view="file";render();});
- $("#export").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({files:files,deleted:tombstones()},null,1)],{type:"application/json"}));a.download="ملفات-عظاتي.json";a.click();};
+ $("#export").onclick=()=>{if(window.__features&&window.__features.backupScreen){window.__features.backupScreen();return;}
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({files:files,deleted:tombstones()},null,1)],{type:"application/json"}));a.download="ملفات-عظاتي.json";a.click();};
  $("#importBtn").onclick=()=>$("#importFile").click();
  $("#importFile").onchange=async e=>{try{const raw=JSON.parse(await e.target.files[0].text());
   const inc=Array.isArray(raw)?raw:(raw&&Array.isArray(raw.files)?raw.files:null); if(!inc)throw 0;
@@ -122,12 +160,15 @@ async function renderHome(app){
 async function renderPreview(app){
  const s=state.preview,b=bookByCode(s.code),vs=await versesOf(s.code,s.ch,s.from,s.to);
  app.innerHTML=`<button class="back" id="back">→ رجوع</button>
- <h2>النص — ${esc(shortName(b))} ${s.ch}: ${s.from}-${s.to} (فاندايك)</h2>
+ <h2>النص — ${esc(shortName(b))} ${s.ch}: ${verseRange(s.from,s.to)} (فاندايك)</h2>
  <div class="card">${vs.map((v,i)=>`<p class="verse"><b class="gold">${s.from+i}</b> ${esc(v)}</p>`).join("")}
- <p class="mut">(${esc(shortName(b))} ${s.ch}: ${s.from}-${s.to})</p></div>
+ <p class="mut">(${esc(shortName(b))} ${s.ch}: ${verseRange(s.from,s.to)})</p></div>
  <button class="primary" id="make">جهّز ملف العظة من هذا النص</button>`;
  $("#back").onclick=()=>{state.view="home";render();};
- $("#make").onclick=async()=>{const f=await generateFile(s);files.unshift(f);saveFiles();state.fileId=f.id;state.tab="structure";state.view="file";render();};
+ $("#make").onclick=async()=>{const btn=$("#make");btn.disabled=true;btn.textContent="جارٍ تجهيز ملف العظة…";
+  try{const f=await generateFile(s);files.unshift(f);saveFiles();state.fileId=f.id;state.tab="structure";state.view="file";render();}
+  catch(e){btn.disabled=false;btn.textContent="جهّز ملف العظة من هذا النص";
+   app.insertAdjacentHTML("beforeend",'<p class="warn">تعذّر تجهيز ملف العظة: '+esc(e.message||e)+' — جرّب مرة ثانية باتصال جيد أو بعد «التحميل دون إنترنت».</p>');}};
 }
 const TABS=[["structure","هيكل العظة"],["delivery","فن الإلقاء"],["text","النص والترجمات"],["context","الأرضية والسياق"],["refs","الشواهد"],["commentary","التفاسير"],["original","اللغات الأصلية"],["maps","الخرائط"]];
 async function renderFile(app){
@@ -143,8 +184,8 @@ async function renderFile(app){
  else if(state.tab==="original") body=await tabOriginal(f);
  else if(state.tab==="maps") body=tabMaps(f);
  app.innerHTML=`<button class="back" id="back">→ رجوع</button>
- <div class="title-big">${esc((f.edited&&f.edited.title)||f.titles[f.chosenTitle]||"")}</div>
- <p style="text-align:center" class="mut">${esc(f.bookName)} ${f.chapter}: ${f.from}-${f.to} — فاندايك${f.occasion?" · "+esc(f.occasion):""}${f.focus?" · تركيز: "+esc(f.focus):""}</p>
+ <div class="title-big">${esc((f.edited&&f.edited.title)||(f.titles&&f.titles[f.chosenTitle])||"")}</div>
+ <p style="text-align:center" class="mut">${esc(f.bookName)} ${f.chapter}: ${verseRange(f.from,f.to)} — فاندايك${f.occasion?" · "+esc(f.occasion):""}${f.focus?" · تركيز: "+esc(f.focus):""}</p>
  <button class="danger" id="del">حذف الملف</button> <button id="dup">تكرار الملف</button> <button id="copyFile">نسخ الملف كاملاً</button>
  <div class="tabs">${TABS.map(([k,n])=>`<button data-tab="${k}" class="${state.tab===k?"on":""}">${n}</button>`).join("")}</div>
  ${body}
@@ -194,10 +235,16 @@ async function tabStructure(f){
  </div>`;
 }
 function structureText(f){
- return [f.titles[f.chosenTitle],`${f.bookName} ${f.chapter}: ${f.from}-${f.to} — فاندايك`,"",
- "المقدمة:",f.intros[f.chosenIntro],"","الفكرة المحورية:",f.central,"",
- ...f.axes.flatMap((a,i)=>[`${i+1}. ${a.title} (${a.ref})`,a.body,"التطبيق: "+a.app,""]),
- "الخاتمة والدعوة:",f.conclusion].join("\n");
+ // ملف محفوظ قديم/مستورد قد تنقصه حقول؛ لا يجوز أن يمنع ذلك فتح الشاشات.
+ f=f||{};
+ const e=f.edited||{};
+ const title=e.title||(f.titles&&f.titles[f.chosenTitle])||"";
+ const intro=e.intro||(f.intros&&f.intros[f.chosenIntro])||"";
+ const axes=(e.axes&&e.axes.length?e.axes:(f.axes||[])).filter(Boolean);
+ return [title,`${f.bookName||f.book||""} ${f.chapter||""}: ${verseRange(f.from,f.to)} — فاندايك`,"",
+ "المقدمة:",intro,"","الفكرة المحورية:",e.central||f.central||"","",
+ ...axes.flatMap((a,i)=>[`${i+1}. ${a.title||""} (${a.ref||""})`,a.body||"","التطبيق: "+(a.app||""),""]),
+ "الخاتمة والدعوة:",e.conclusion||f.conclusion||"",e.prayer||""].join("\n");
 }
 function tabDelivery(f){const d=f.delivery||{};
  return `<div class="card"><h2>فن الوعظ والإلقاء</h2>
@@ -224,9 +271,9 @@ async function tabText(f){
  const vs=await versesOf(f.book,f.chapter,f.from,f.to);
  const data=await loadBook(f.book),chArr=data[f.chapter-1]||[];
  const before=chArr.slice(Math.max(0,f.from-4),f.from-1),after=chArr.slice(f.to,f.to+3);
- return `<div class="card"><h2>النص — ${esc(f.bookName)} ${f.chapter}: ${f.from}-${f.to} (فاندايك)</h2>
+ return `<div class="card"><h2>النص — ${esc(f.bookName)} ${f.chapter}: ${verseRange(f.from,f.to)} (فاندايك)</h2>
  ${vs.map((v,i)=>`<p class="verse"><b class="gold">${f.from+i}</b> ${esc(v)}</p>`).join("")}
- <p class="mut">(${esc(f.bookName)} ${f.chapter}: ${f.from}-${f.to})</p>
+ <p class="mut">(${esc(f.bookName)} ${f.chapter}: ${verseRange(f.from,f.to)})</p>
  ${before.length?`<h3>السياق القريب: ما يسبق</h3>${before.map((v,i)=>`<p class="verse"><b class="gold">${f.from-before.length+i}</b> ${esc(v)}</p>`).join("")}`:""}
  ${after.length?`<h3>السياق القريب: ما يلي</h3>${after.map((v,i)=>`<p class="verse"><b class="gold">${f.to+1+i}</b> ${esc(v)}</p>`).join("")}`:""}
  ${textAnalysisHtml(vs,f.from)}
@@ -302,11 +349,20 @@ async function generateLocal(s){
  const lexWords=await matchWords(s.code,s.ch,s.from,s.to);
  const kwName=kw.length?kw[0][0]:"كلمة الله";
  const axisTitles=[`كلمةٌ تُحيي القلوب`,`حقٌّ يُغيّرُ الدروب`,`وعدٌ يُبدّدُ الكروب`];
+ const axisRoles=[
+  {lead:"ابدأ من كلمات النص نفسها",ask:"ما الذي يقوله الله هنا عن نفسه وعن وعده؟ دوّن الأفعال والأسماء البارزة في هذه الآيات، ولاحظ لمن يتكلم وبأي نبرة",
+   app:"اقرأ هذه الآيات بصوت مسموع مرة كل صباح هذا الأسبوع، واكتب جملة واحدة تلخّص ما أعلنه الله فيها عن نفسه."},
+  {lead:"انتقل من الإعلان إلى المعنى في سياقه",ask:"كيف تتصل هذه الآيات بما قبلها وما بعدها وبموضوع السفر العام؟ ما التوتر أو الحاجة التي يعالجها النص هنا، وما الذي يتغيّر في فهمك بسببه؟",
+   app:"شارك مع شخص قريب ما فهمته من هذا الجزء، واسأله أين يرى نفسه في هذا النص، وصلِّيا معًا بما يقوله."},
+  {lead:"اختم بالاستجابة التي يدعو إليها النص",ask:"ما الدعوة العملية الصريحة أو الضمنية في هذه الآيات؟ ما الذي يجب أن يتوقف أو يبدأ أو يتغيّر في حياتنا إن صدّقنا هذا الكلام؟",
+   app:"اختر خطوة طاعة واحدة محددة هذا الأسبوع مستمدة من هذه الآيات بالذات — في البيت أو العمل أو الكنيسة — واكتبها وصلِّ أن يثبّتها الروح القدس."}];
  const axes=groups.map((g,i)=>{
   const gv=g.length?g:[s.from];
-  return {title:axisTitles[i],ref:`${name} ${s.ch}: ${gv[0]}${gv.length>1?"-"+gv[gv.length-1]:""}`,
-   body:`في هذا الجزء من النص (${name} ${s.ch}: ${gv.join("، ")}) يعلن الله حقاً يمسّ حياتنا اليوم${s.focus?`، ويرتبط بتركيز عظتنا: ${s.focus}`:""}. اقرأ الآيات بتمعن ولاحظ ما يقوله الله عن نفسه وعن الإنسان، ثم اربطه بسياق السفر كله: ${info[2]}.`,
-   app:`خطوة عملية هذا الأسبوع مستمدة من هذه الآيات: طبّق ما سمعته في بيتك وعملك وكنيستك، وصلِّ أن يثبّت الروح القدس الكلمة في قلبك.`};});
+  const gvs=gv.map(v=>vs[v-s.from]||"").filter(Boolean);
+  const role=axisRoles[i];
+  return {title:axisTitles[i],ref:refOf(name,s.ch,gv[0],gv[gv.length-1]),
+   body:`${role.lead} (${refOf(name,s.ch,gv[0],gv[gv.length-1])}): «${gvs.join(" ")}» — ${role.ask} واربط إجابتك بموضوع السفر: ${info[2]}${s.focus?` وبتركيز عظتنا: ${s.focus}`:""}.`,
+   app:role.app};});
  const refs=[];const seen=new Set();
  for(const [k,list] of KEY_REFS.concat(typeof KEY_REFS_EXTRA!=="undefined"?KEY_REFS_EXTRA:[])) if(plain.includes(k)) for(const [code,ch,v] of list){const id=code+ch+":"+v;if(!seen.has(id)&&!(code===s.code&&ch===s.ch)){seen.add(id);refs.push({code,ch,v,note:"شاهد مرتبط بموضوع «"+k+"» في النص."});}}
  if(!refs.length) refs.push({code:"PSA",ch:119,v:105,note:"كلمة الله سراج للرجل ونور للسبيل."});
@@ -319,7 +375,7 @@ async function generateLocal(s){
    `تخيّل واحد معو خريطة كنز وبيضل ماشي بلا ما يفتحها. هيك ناس كتير مع الكتاب المقدس. اليوم منفتح الخريطة سوا من ${name} ${s.ch}، ومنشوف الكنز اللي الله مجهّزو إلنا.`,
    `سؤال بسيط قبل ما نبدأ: آخر مرة سمعت كلمة الله وغيّرت شي بحياتك، إيمتى كانت؟ نص اليوم دعوة إنو الكلمة ما تضل معلومة، تصير حياة.`],
   chosenIntro:0,
-  central:`في ${name} ${s.ch}: ${s.from}-${s.to} يعلن الله حقاً عن ${kwName} يدعونا أن نسمعه بقلب مفتوح ونطيعه بفرح${s.focus?`، بتركيز على ${s.focus}`:""}.`,
+  central:`في ${name} ${s.ch}: ${verseRange(s.from,s.to)} يعلن الله حقاً عن ${kwName} يدعونا أن نسمعه بقلب مفتوح ونطيعه بفرح${s.focus?`، بتركيز على ${s.focus}`:""}.`,
   axes,
   conclusion:`الدعوة: لا تخرج اليوم كما دخلت. خذ كلمة الله من هذا النص، صلِّ بها، واعمل بها هذا الأسبوع، وشاركها مع شخص يحتاجها. ومن أراد صلاة أو حديثاً بعد الاجتماع فأهلاً به.`,
   delivery:{refrain:"الكلمة تُسمَع… والحياة تتغيّر.",
@@ -337,7 +393,7 @@ async function generateLocal(s){
    {name:"آدم كلارك",source:"تفسير آدم كلارك (مشاع عام) — منهج عام",text:"يهتم باللغات الأصلية والخلفية التاريخية والجغرافية؛ مفيد لسياق النص قبل بناء المحاور."},
    {name:"وليام ماكدونالد (William MacDonald)",source:"تفسير الكتاب المقدس للمؤمن — منهج عام، ملخص بتصرف",text:"تفسير عملي مبسط يربط النص بحياة المؤمن اليومية؛ راجع شرحه لهذا المقطع تحديداً قبل الوعظ."},
    {name:"ديفيد كوزيك (David Guzik)",source:"تفسير Enduring Word — منهج عام، ملخص بتصرف",text:"شرح آية بآية بلغة واضحة مع خلفية تاريخية وتطبيق؛ راجع شرحه لهذا المقطع تحديداً قبل الوعظ."},
-   {name:"ناشد حنا",source:"كتابات وتفاسير ناشد حنا الإنجيلية — منهج عام، ملخص بتصرف",text:"تعليم إنجيلي عملي يركز على التطبيق الشخصي للنص؛ راجع كتاباته حول هذا المقطع تحديداً قبل الوعظ."}],
+   {name:"ناشد حنا",source:"كتابات وتفاسير ناشد حنا — منهج عام، ملخص بتصرف",text:"تعليم كتابي عملي يركز على التطبيق الشخصي للنص؛ راجع كتاباته حول هذا المقطع تحديداً قبل الوعظ."}],
   maps:{timeline:[["زمن كتابة السفر",`سفر ${name}: ${info[2]}`,"ضع النص في مكانه من تاريخ الخلاص."],["اليوم","سماع الكلمة وتطبيقها","النص يخاطب حياتنا الآن."]],
         places:[[info[3],`المسرح الجغرافي العام لسفر ${name} ومخاطبيه: ${info[1]}.`]]},
   notes:""};
@@ -345,7 +401,7 @@ async function generateLocal(s){
 async function generateAI(s,ai){
  await loadBooks();
  const b=bookByCode(s.code),name=shortName(b),vs=await versesOf(s.code,s.ch,s.from,s.to);
- const prompt=`أنت مساعد بناء عظات إنجيلي معمداني. جهّز ملف عظة عربياً كاملاً للنص ${name} ${s.ch}: ${s.from}-${s.to} (فاندايك)${s.occasion&&s.occasion!=="بدون مناسبة محددة"?"، المناسبة: "+s.occasion:""}${s.focus?"، التركيز: "+s.focus:""}. الآيات: ${vs.join(" | ")}
+ const prompt=`أنت مساعد بناء عظات ملتزم بما يقوله النص الكتابي. جهّز ملف عظة عربياً كاملاً للنص ${name} ${s.ch}: ${verseRange(s.from,s.to)} (فاندايك)${s.occasion&&s.occasion!=="بدون مناسبة محددة"?"، المناسبة: "+s.occasion:""}${s.focus?"، التركيز: "+s.focus:""}. الآيات: ${vs.join(" | ")}
 أعد JSON فقط بهذا الشكل: {"titles":[5 عناوين 3-5 كلمات كلها على نفس الوزن ونفس القافية تماماً مثل يحرّر/يقرّر/يغيّر أو تحرير/تقرير/تغيير],"intros":[3 مقدمات بالعامية السورية من مشهد يومي وسؤال],"central":"الفكرة المحورية بجملة واحدة","axes":[{"title":"عنوان محور 3 كلمات، وكل عناوين المحاور على نفس الوزن ونفس القافية تماماً مثل يحرّر/يقرّر/يغيّر","ref":"الشاهد","body":"شرح وتوسع","app":"تطبيق عملي"} x3],"conclusion":"خاتمة ودعوة وصلاة","delivery":{"refrain":"لازمة مسجوعة","transitions":["جملتا انتقال مسجوعتان"],"voice":"إرشادات صوت ووقفات","timing":"خطة توقيت نحو 30 دقيقة","pitfalls":"مزالق تُتجنب"},"context":{"author":"","audience":"","timeplace":"","before":"","after":"","background":""},"refs":[{"code":"رمز سفر إنجليزي مثل ROM","ch":1,"v":1,"note":"سبب الارتباط"}],"original":[{"word":"كل الكلمات المفتاحية الواردة فعلاً في المقطع 12-25 كلمة مرتبة بالآيات: الكلمة الأصلية","translit":"","strong":"G0000","lang":"يونانية أو عبرية","meaning":"","occ":"مواضع ورود","use":"خدمتها للعظة"}],"commentaries":[{"name":"اسم مفسر من المعتمدين: متى هنري، جون جيل، ألبرت بارنز، آدم كلارك، وليام ماكدونالد، ديفيد كوزيك، ناشد حنا — ملخصات بتصرف لا اقتباسات حرفية مختلقة","source":"مصدره (مشاع عام) — ملخص","text":"ملخص أمين"}],"maps":{"timeline":[["الزمن","الحدث","ملاحظة"]],"places":[["المكان","وصفه وعلاقته بالنص"]]}}`;
  const r=await fetch(ai.url,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+ai.key},
   body:JSON.stringify({model:ai.model||"gpt-4o-mini",messages:[{role:"user",content:prompt}],temperature:0.7})});
@@ -361,12 +417,24 @@ async function generateAI(s,ai){
 const norm=s=>String(s||"").replace(/[ً-ٰٟ]/g,"").replace(/[إأآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/ؤ/g,"و").replace(/ئ/g,"ي").trim();
 function confBadge(c){return `<span class="badge conf">● ${esc(c)}</span>`;}
 function mainNav(active){
- return `<div class="mainnav">
- <button data-nav="home" class="${active==="home"?"on":""}">✍️ بناء العظة</button>
- <button data-nav="study" class="${active==="study"?"on":""}">📚 البحث والدراسة</button></div>`;
+ const btn=(view,label)=>`<button type="button" data-nav="${view}" class="mode-btn${active===view?" on":""}" aria-pressed="${active===view?"true":"false"}"${active===view?' aria-current="page"':""}>${active===view?"✓ ":""}${label}</button>`;
+ return `<div class="mainnav" role="group" aria-label="وضعا التطبيق: بناء العظة أو البحث والدراسة">
+ ${btn("home","✍️ بناء العظة")}
+ ${btn("study","📚 البحث والدراسة")}</div>
+ <div class="mode-banner" aria-live="polite">أنت الآن في وضع: <b>${active==="study"?"📚 البحث والدراسة":"✍️ بناء العظة"}</b> — اضغط الوضع الآخر للتبديل إليه</div>`;
 }
 function wireNav(){
- document.querySelectorAll("[data-nav]").forEach(b=>b.onclick=()=>{state.view=b.dataset.nav;render();window.scrollTo(0,0);});
+ document.querySelectorAll("[data-nav]").forEach(b=>b.onclick=()=>{
+  const target=b.dataset.nav;
+  if(state.view===target){toast(target==="study"?"أنت في وضع البحث والدراسة ✓":"أنت في وضع بناء العظة ✓");return;}
+  document.querySelectorAll("[data-nav]").forEach(x=>{
+   const on=x.dataset.nav===target;
+   x.classList.toggle("on",on);x.setAttribute("aria-pressed",on?"true":"false");
+   if(on)x.setAttribute("aria-current","page");else x.removeAttribute("aria-current");
+  });
+  state.view=target;render();window.scrollTo(0,0);
+  toast(target==="study"?"انتقلت إلى وضع البحث والدراسة 📚":"انتقلت إلى وضع بناء العظة ✍️");
+ });
 }
 function deepStudy(code){return (typeof STUDY_DEEP!=="undefined"&&STUDY_DEEP[code])||(code==="ROM"?ROMANS_RICH:null);}
 function studySections(code){
@@ -420,7 +488,7 @@ async function renderStudy(app){
  <div class="card"><h2>بحث شامل</h2>
  <input id="q" placeholder="ابحث بكلمة أو موضوع أو شاهد: إيمان، رومية 10، محبة الله...">
  <div style="margin-top:10px"><button class="primary" id="doSearch">ابحث</button></div>
- <div id="searchOut"></div></div>
+ <p class="mut">تفتح النتائج في شاشة مستقلة مع زر رجوع.</p></div>
  <div class="card"><h2>أقسام الدراسة</h2>
  <button class="filebtn" data-go="books">📖 خلفيات الأسفار — دراسة لكل سفر من 66</button>
  <button class="filebtn" data-go="passage">🔍 دراسة آية / مقطع معمقة</button>
@@ -455,7 +523,7 @@ async function doSearch(raw){
  if(bs.length) html+=`<h3>دراسات خلفية أسفار</h3>`+bs.map(b=>`<button class="result" data-book="${b.code}">📖 دراسة سفر ${esc(shortName(b))} — ${esc((BOOK_INFO[b.code]||[])[2]||"")}</button>`).join("");
  // ملفات عظات
  const fs=files.filter(f=>norm(JSON.stringify(f)).includes(q));
- if(fs.length) html+=`<h3>ملفات عظاتك</h3>`+fs.map(f=>`<button class="result" data-file="${f.id}">✍️ ${esc(f.bookName)} ${f.chapter}: ${f.from}-${f.to} — ${esc(f.titles[f.chosenTitle]||"")}</button>`).join("");
+ if(fs.length) html+=`<h3>ملفات عظاتك</h3>`+fs.map(f=>`<button class="result" data-file="${f.id}">✍️ ${esc(f.bookName)} ${f.chapter}: ${verseRange(f.from,f.to)} — ${esc((f.edited&&f.edited.title)||(f.titles&&f.titles[f.chosenTitle])||"")}</button>`).join("");
  const lx=lexSearch(raw);
  if(lx.length)html+=`<h3>قاموس اللغات الأصلية (${lx.length})</h3>`+lx.slice(0,10).map(w=>`<button class="result" data-lex="${esc(w.strong)}">${esc(w.form)} <span dir="ltr">${esc(w.tr)}</span> — ${esc(w.lang)} سترونج ${esc(w.strong)}: ${esc(w.meaning)}</button>`).join("");
  const allPlaces=PLACES.concat(typeof PLACES_EXTRA!=="undefined"?PLACES_EXTRA:[]);
@@ -478,7 +546,7 @@ async function doSearch(raw){
 function wireStudyLinks(root){
  root.querySelectorAll("[data-book]").forEach(b=>b.onclick=()=>{state.bookStudy=b.dataset.book;state.view="bookStudy";render();window.scrollTo(0,0);});
  root.querySelectorAll("[data-passage]").forEach(b=>b.onclick=()=>{const[a,c,f,t]=b.dataset.passage.split("|");state.passage={code:a,ch:+c,from:+f,to:+t};state.view="passageStudy";render();window.scrollTo(0,0);});
- root.querySelectorAll("[data-topic]").forEach(b=>b.onclick=()=>{state.topic=b.dataset.topic;state.view="topics";render();window.scrollTo(0,0);});
+ root.querySelectorAll("[data-topic]").forEach(b=>b.onclick=()=>{state.topicListScroll=window.scrollY||0;state.topic=b.dataset.topic;state.naveTopic=null;state.view="topics";render();});
  root.querySelectorAll("[data-file]").forEach(b=>b.onclick=()=>{state.fileId=b.dataset.file;state.tab="structure";state.view="file";render();window.scrollTo(0,0);});
  root.querySelectorAll("[data-lex]").forEach(b=>b.onclick=()=>{state.view="lexicon";render().then(()=>{const i=$("#lexSearchQ");if(i){i.value=b.dataset.lex;$("#lexSearchGo").click();}});window.scrollTo(0,0);});
  root.querySelectorAll("[data-go2]").forEach(b=>b.onclick=()=>{state.view=b.dataset.go2;render();window.scrollTo(0,0);});
@@ -563,9 +631,9 @@ async function passageStudyHtml(p){
   <p class="verse">${esc(await refText(r.code,r.ch,r.v))}</p>
   <button data-passage="${r.code}|${r.ch}|${r.v}|${r.v}">ادرس هذا الشاهد</button>`;}
  return `<div class="hero"><span class="badge">دراسة مقطع معمقة</span>
- <h2>${esc(name)} ${p.ch}: ${p.from}-${p.to}</h2>
+ <h2>${esc(name)} ${p.ch}: ${verseRange(p.from,p.to)}</h2>
  ${vs.map((v,i)=>`<p class="verse"><b class="gold">${p.from+i}</b> ${esc(v)}</p>`).join("")}
- <p class="mut">(${esc(name)} ${p.ch}: ${p.from}-${p.to}) — فاندايك حرفياً</p></div>
+ <p class="mut">(${esc(name)} ${p.ch}: ${verseRange(p.from,p.to)}) — فاندايك حرفياً</p></div>
  ${mainPointsHtml(p.code)}
  <div class="card"><h2>السياق القريب</h2>
  ${before.length?`<h3>ما يسبق النص</h3>${before.map((v,i)=>`<p class="verse"><b class="gold">${p.from-before.length+i}</b> ${esc(v)}</p>`).join("")}`:""}
@@ -593,7 +661,7 @@ function commentaryCompareHtml(){
   ["آدم كلارك","تفسير كلارك (مشاع عام)","لغات أصلية وخلفية تاريخية واسعة","للخلفية واللغات"],
   ["وليام ماكدونالد","تفسير الكتاب المقدس للمؤمن","عملي مبسط يربط النص بالحياة اليومية","للتطبيق البسيط الواضح"],
   ["ديفيد كوزيك","Enduring Word","آية بآية بلغة واضحة وخلفية وتطبيق","للدراسة المنظمة السريعة"],
-  ["ناشد حنا","كتابات إنجيلية عربية","تعليم عملي وتطبيق شخصي بلغة عربية قريبة","للقارئ العربي والتلمذة"],
+  ["ناشد حنا","كتابات عربية","تعليم عملي وتطبيق شخصي بلغة عربية قريبة","للقارئ العربي والتلمذة"],
  ];
  return `<table class="cmp"><tr><th>المفسر</th><th>المصدر</th><th>منهجه</th><th>يفيدك في</th></tr>
  ${rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>`;
@@ -608,20 +676,44 @@ async function renderPassageStudy(app){
   files.unshift(f);saveFiles();state.fileId=f.id;state.tab="structure";state.view="file";render();window.scrollTo(0,0);};
 }
 async function renderTopics(app){
- await loadBooks();
  const sel=state.topic;
- let body="";
- const ALL_TOPICS=TOPICS.concat((typeof TOPICS_EXTRA!=="undefined"?TOPICS_EXTRA:[]).filter(t=>!TOPICS.some(x=>x[0]===t[0])));
- if(sel){const t=ALL_TOPICS.find(x=>x[0]===sel);
+ if(sel){
+  // شاشة مستقلة: لا قائمة فهرس فوق التفاصيل ولا تحتها
+  app.innerHTML=`<button class="back screen-back" id="back">→ رجوع</button>
+  <h1>موضوع كتابي</h1><div id="topicBody"><p class="mut">جارٍ تحميل الموضوع…</p></div>`;
+  window.scrollTo(0,0);
+  $("#back").onclick=()=>{state.topic=null;state.naveTopic=null;state.view="topics";
+   state.restoreTopicScroll=state.topicListScroll||0;render();};
+  const bodyEl=$("#topicBody");
+  await loadBooks();
+  const ALL_TOPICS=TOPICS.concat((typeof TOPICS_EXTRA!=="undefined"?TOPICS_EXTRA:[]).filter(t=>!TOPICS.some(x=>x[0]===t[0])));
+  const t=ALL_TOPICS.find(x=>x[0]===sel);
+  let body="";
   if(t){body=`<div class="card"><h2>موضوع: ${esc(t[0])}</h2>`;
    for(const [c,ch,v] of t[1]){const b=bookByCode(c);
     body+=`<h3>${esc(b?shortName(b):c)} ${ch}: ${v}</h3><p class="verse">${esc(await refText(c,ch,v))}</p>
     <button data-passage="${c}|${ch}|${v}|${v}">ادرس هذا الشاهد</button>`;}
-   body+="</div>";}}
- app.innerHTML=`<button class="back" id="back">→ رجوع</button><h1>فهرس المواضيع الكتابية</h1>
- <div class="card">${ALL_TOPICS.map(t=>`<button data-topic="${esc(t[0])}" class="${sel===t[0]?"on":""}">${esc(t[0])}</button>`).join("")}</div>${body}`;
+   body+="</div>";}
+  if(!document.contains(bodyEl)||state.topic!==sel)return;
+  bodyEl.innerHTML=body||'<div class="card"><p>لم يُعثر على هذا الموضوع في الفهرس.</p></div>';
+  wireStudyLinks(bodyEl);
+  return;
+ }
+ await loadBooks();
+ const ALL_TOPICS=TOPICS.concat((typeof TOPICS_EXTRA!=="undefined"?TOPICS_EXTRA:[]).filter(t=>!TOPICS.some(x=>x[0]===t[0])));
+ app.innerHTML=`<button class="back screen-back" id="back">→ رجوع</button><h1>فهرس المواضيع الكتابية</h1>
+ <div class="card">${ALL_TOPICS.map(t=>`<button data-topic="${esc(t[0])}">${esc(t[0])}</button>`).join("")}</div>`;
  $("#back").onclick=()=>{state.view="study";render();};
  wireStudyLinks(app);
+ app.querySelectorAll("[data-topic]").forEach(b=>b.onclick=()=>{
+  state.topicListScroll=window.scrollY||0;
+  state.topic=b.dataset.topic;state.naveTopic=null;state.view="topics";render();
+ });
+ if(state.restoreTopicScroll!=null){
+  const y=state.restoreTopicScroll;state.restoreTopicScroll=null;
+  requestAnimationFrame(()=>window.scrollTo(0,y));
+  setTimeout(()=>window.scrollTo(0,y),60);
+ }
 }
 async function renderTimeline(app){
  app.innerHTML=`<button class="back" id="back">→ رجوع</button><h1>الخط الزمني العام</h1>
@@ -786,13 +878,17 @@ async function renderLexicon(app){
  <div class="card"><label>ابحث بالكلمة الأصلية أو نطقها أو العربية أو رقم سترونج</label>
  <input id="lexSearchQ" placeholder="مثال: חֶסֶד أو hesed أو H2617 أو رحمة">
  <div style="margin-top:10px"><button class="primary" id="lexSearchGo">ابحث في القاموس</button></div>
- <div id="lexSearchOut"></div></div>`;
+ <p class="mut">تفتح النتائج في شاشة مستقلة مع زر رجوع.</p></div>`;
  $("#back").onclick=()=>{state.view="study";render();};
- const go=()=>{
-  const words=lexSearch($("#lexSearchQ").value);
-  $("#lexSearchOut").innerHTML=words.length?`<p class="mut">${words.length} نتيجة</p>`+words.map((w,i)=>wordCardHtml(w,i,i<1)).join("")
+ const go=async()=>{
+  const q=$("#lexSearchQ").value,words=lexSearch(q);
+  const html=words.length?`<p class="mut">${words.length} نتيجة — افتح أي كلمة لشاشتها المستقلة</p>`+words.map((w,i)=>wordCardHtml(w,i,false)).join("")
    :"<p>لا نتيجة. جرّب رقم سترونج مثل G4102 أو H2617، أو كلمة عربية مثل: إيمان، رحمة، عهد.</p>";
-  _wordCards=words;wireOriginal(app);};
+  _wordCards=words;
+  if(typeof openScreen==="function")await openScreen("نتائج قاموس اللغات الأصلية",
+   `<div class="card"><h2>نتائج «${esc(q)}»</h2>${html}</div>`,
+   root=>wireOriginal(root),{key:"lexicon:"+q});
+ };
  $("#lexSearchGo").onclick=go;
  $("#lexSearchQ").onkeydown=e=>{if(e.key==="Enter")go();};
 }
@@ -839,9 +935,9 @@ async function fullFileText(f){
 }
 
 // ---------- التحميل دون إنترنت: جزئي دون صور / كامل مع الصور ----------
-const OFFLINE_VERSION=9, OFFLINE_DATA_CACHE="sermon-offline-data", OFFLINE_IMG_CACHE="sermon-offline-images";
-const OFFLINE_PARTIAL_MB="نحو 16.8 ميغابايت على الهاتف (نحو 4.6 ميغابايت تحميلاً مضغوطاً) — يشمل 344,799 شاهداً متقاطعاً و22,212 موضوعاً وقاموس سترونج الكامل 14,197 مدخلاً";
-const OFFLINE_FULL_MB="نحو 21.8 ميغابايت على الهاتف (البيانات كلها + 54 صورة أثرية بنحو 5 ميغابايت)";
+const OFFLINE_VERSION=11, OFFLINE_DATA_CACHE="sermon-offline-data", OFFLINE_IMG_CACHE="sermon-offline-images";
+const OFFLINE_PARTIAL_MB="نحو 35.5 ميغابايت على الهاتف (نحو 10 ميغابايت تحميلاً مضغوطاً) — يشمل الشواهد والمواضيع وقاموس سترونج والنص الأصلي كلمة بكلمة مع الصرف وKJV وخرائط الإصحاحات والقراءة الزمنية";
+const OFFLINE_FULL_MB="نحو 40.5 ميغابايت على الهاتف (البيانات كلها + 54 صورة أثرية بنحو 5 ميغابايت؛ صور الإصحاحات من كومنز تُحفظ عند عرضها أول مرة)";
 function offlineCardHtml(){
  return `<div class="card" id="offlineCard"><h2>⬇️ التحميل دون إنترنت</h2>
  <p class="mut">حمّل بيانات التطبيق على هاتفك لتستخدمه كاملاً بلا إنترنت: النص فاندايك كله (66 سفراً)، دراسات الخلفيات، القاموس، الشواهد والمواضيع. ملفات عظاتك وملاحظاتك محفوظة على هاتفك أصلاً ولا يمسّها التحميل ولا الحذف.</p>
@@ -862,7 +958,7 @@ function offlineCardHtml(){
  </div></div>`;
 }
 function offlineCoreFiles(){
- const base=["./","index.html","app.js","data.js","study.js","lexicon.js","extra.js","commentaries.js","topics2.js","bank.js","v8.js","manifest.webmanifest","icon-192.png","icon-512.png","bible/books.json"];
+ const base=["./","index.html","guard.js","LICENSE.txt","logo.png","app.js","data.js","study.js","lexicon.js","extra.js","commentaries.js","topics2.js","bank.js","v8.js","manifest.webmanifest","icon-192.png","icon-512.png","bible/books.json"];
  return base.concat((books||[]).map(b=>"bible/"+b.code+".json"));
 }
 function offlineImageUrls(){
