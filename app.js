@@ -26,13 +26,18 @@ const BOOKS_FALLBACK=[{"code":"GEN","name":"اَلتَّكْوِينُ","chapter
 async function fetchJsonRetry(url){
  let lastErr=null;
  for(let attempt=0;attempt<3;attempt++){
+  const c=typeof AbortController!=="undefined"?new AbortController():null;
+  const timer=c?setTimeout(()=>c.abort(),15000):null;
   try{
-   const r=await fetch(url);
-   if(!r.ok)throw new Error("HTTP "+r.status+" عند جلب "+url);
+   const r=await fetch(url,c?{signal:c.signal}:undefined);
+   if(!r.ok)throw new Error("تعذّر تحميل بيانات الكتاب المقدس (رمز "+r.status+"). تحقق من الإنترنت ثم أعد المحاولة.");
    return await r.json();
-  }catch(e){lastErr=e;if(attempt<2)await new Promise(res=>setTimeout(res,350*(attempt+1)));}
+  }catch(e){
+   lastErr=(e&&e.name==="AbortError")?new Error("انتهت مهلة تحميل البيانات؛ تحقق من الإنترنت ثم أعد المحاولة."):e;
+   if(attempt<2)await new Promise(res=>setTimeout(res,350*(attempt+1)));
+  }finally{if(timer)clearTimeout(timer);}
  }
- throw lastErr||new Error("تعذّر جلب "+url);
+ throw lastErr||new Error("تعذّر تحميل بيانات الكتاب المقدس؛ تحقق من الإنترنت ثم أعد المحاولة.");
 }
 async function loadBooks(){
  if(books.length)return books;
@@ -57,6 +62,20 @@ window.verseRange=verseRange;window.refOf=refOf;
 
 async function render(){
  const app=$("#app");
+ try{return await renderInner(app);}
+ catch(e){
+  console.warn(e);
+  app.innerHTML=`<div class="card" role="alert"><h2>تعذّر فتح الشاشة</h2>
+  <p>${esc(e&&e.message?e.message:"حدث خطأ غير متوقع أثناء الفتح.")}</p>
+  <p class="mut">بياناتك المحفوظة على هاتفك لم تُمس. جرّب إعادة المحاولة، وإن تكرر الخطأ أعد فتح التطبيق.</p>
+  <button class="primary" id="renderRetry">إعادة المحاولة</button>
+  <button id="renderHome">العودة إلى الرئيسية</button></div>`;
+  const r=$("#renderRetry"),h=$("#renderHome");
+  if(r)r.onclick=()=>render();
+  if(h)h.onclick=()=>{state.view="home";render();};
+ }
+}
+async function renderInner(app){
  if(state.view==="home") return renderHome(app);
  if(state.view==="preview") return renderPreview(app);
  if(state.view==="file") return renderFile(app);
@@ -136,9 +155,11 @@ async function renderHome(app){
  $("#preview").onclick=async()=>{const s=sel();$("#msg").textContent="جارٍ جلب آيات النص…";
   if(await valid(s)){$("#msg").textContent="";state.preview=s;state.view="preview";render();}};
  $("#make").onclick=async()=>{const s=sel();$("#msg").textContent="جارٍ جلب آيات النص…";if(!(await valid(s)))return;
-  $("#msg").textContent="جارٍ تجهيز ملف العظة…";
+  const makeBtn=$("#make");makeBtn.disabled=true;
+  $("#msg").innerHTML='جارٍ تجهيز ملف العظة… <button type="button" id="genCancel">إلغاء التوليد</button>';
+  const cb=$("#genCancel");if(cb)cb.onclick=()=>{window.__genUserCancel=true;cancelGeneration();};
   try{const f=await generateFile(s);files.unshift(f);saveFiles();const _m=$("#msg");if(_m)_m.textContent="";state.fileId=f.id;state.tab="structure";state.view="file";render();}
-  catch(e){$("#msg").textContent="تعذّر التوليد: "+e.message;}};
+  catch(e){const m=$("#msg");if(m)m.textContent=e.message||"تعذّر التوليد؛ أعد المحاولة.";makeBtn.disabled=false;}};
  document.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>{state.fileId=b.dataset.open;state.tab="structure";state.view="file";render();});
  $("#export").onclick=()=>{if(window.__features&&window.__features.backupScreen){window.__features.backupScreen();return;}
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({files:files,deleted:tombstones()},null,1)],{type:"application/json"}));a.download="ملفات-عظاتي.json";a.click();};
@@ -333,9 +354,18 @@ function tabMaps(f){const m=f.maps||{};
 }
 
 // ---------- توليد ملف جديد ----------
+let __genController=null;
+function cancelGeneration(){if(__genController){try{__genController.abort();}catch(e){}__genController=null;}}
 async function generateFile(s){
  const ai=JSON.parse(localStorage.getItem(LS_AI)||"{}");
- if(ai.key&&ai.url){try{return await generateAI(s,ai);}catch(e){console.warn(e);}}
+ if(ai.key&&ai.url){
+  try{return await generateAI(s,ai);}
+  catch(e){
+   console.warn(e);
+   if(e&&e.name==="AbortError"&&e.__userCancel)throw new Error("أُلغي التوليد. يمكنك إعادة المحاولة متى شئت.");
+   try{toast("تعذّر التوليد عبر الإنترنت، فبُني الملف محليًا من النص نفسه.");}catch(_){}
+  }
+ }
  return generateLocal(s);
 }
 async function generateLocal(s){
@@ -403,11 +433,30 @@ async function generateAI(s,ai){
  const b=bookByCode(s.code),name=shortName(b),vs=await versesOf(s.code,s.ch,s.from,s.to);
  const prompt=`أنت مساعد بناء عظات ملتزم بما يقوله النص الكتابي. جهّز ملف عظة عربياً كاملاً للنص ${name} ${s.ch}: ${verseRange(s.from,s.to)} (فاندايك)${s.occasion&&s.occasion!=="بدون مناسبة محددة"?"، المناسبة: "+s.occasion:""}${s.focus?"، التركيز: "+s.focus:""}. الآيات: ${vs.join(" | ")}
 أعد JSON فقط بهذا الشكل: {"titles":[5 عناوين 3-5 كلمات كلها على نفس الوزن ونفس القافية تماماً مثل يحرّر/يقرّر/يغيّر أو تحرير/تقرير/تغيير],"intros":[3 مقدمات بالعامية السورية من مشهد يومي وسؤال],"central":"الفكرة المحورية بجملة واحدة","axes":[{"title":"عنوان محور 3 كلمات، وكل عناوين المحاور على نفس الوزن ونفس القافية تماماً مثل يحرّر/يقرّر/يغيّر","ref":"الشاهد","body":"شرح وتوسع","app":"تطبيق عملي"} x3],"conclusion":"خاتمة ودعوة وصلاة","delivery":{"refrain":"لازمة مسجوعة","transitions":["جملتا انتقال مسجوعتان"],"voice":"إرشادات صوت ووقفات","timing":"خطة توقيت نحو 30 دقيقة","pitfalls":"مزالق تُتجنب"},"context":{"author":"","audience":"","timeplace":"","before":"","after":"","background":""},"refs":[{"code":"رمز سفر إنجليزي مثل ROM","ch":1,"v":1,"note":"سبب الارتباط"}],"original":[{"word":"كل الكلمات المفتاحية الواردة فعلاً في المقطع 12-25 كلمة مرتبة بالآيات: الكلمة الأصلية","translit":"","strong":"G0000","lang":"يونانية أو عبرية","meaning":"","occ":"مواضع ورود","use":"خدمتها للعظة"}],"commentaries":[{"name":"اسم مفسر من المعتمدين: متى هنري، جون جيل، ألبرت بارنز، آدم كلارك، وليام ماكدونالد، ديفيد كوزيك، ناشد حنا — ملخصات بتصرف لا اقتباسات حرفية مختلقة","source":"مصدره (مشاع عام) — ملخص","text":"ملخص أمين"}],"maps":{"timeline":[["الزمن","الحدث","ملاحظة"]],"places":[["المكان","وصفه وعلاقته بالنص"]]}}`;
- const r=await fetch(ai.url,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+ai.key},
-  body:JSON.stringify({model:ai.model||"gpt-4o-mini",messages:[{role:"user",content:prompt}],temperature:0.7})});
- if(!r.ok) throw new Error("خدمة الذكاء رفضت الطلب ("+r.status+")");
- const j=await r.json();const txt=j.choices[0].message.content.replace(/```json|```/g,"").trim();
- const d=JSON.parse(txt);
+ __genController=typeof AbortController!=="undefined"?new AbortController():null;
+ const timer=__genController?setTimeout(()=>{try{__genController.abort();}catch(e){}},60000):null;
+ let r;
+ try{
+  r=await fetch(ai.url,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+ai.key},
+   signal:__genController?__genController.signal:undefined,
+   body:JSON.stringify({model:ai.model||"gpt-4o-mini",messages:[{role:"user",content:prompt}],temperature:0.7})});
+ }catch(e){
+  if(e&&e.name==="AbortError"){
+   const err=new Error("انتهت مهلة التوليد عبر الإنترنت (٦٠ ثانية) أو أُلغي.");
+   err.name="AbortError";err.__userCancel=!!window.__genUserCancel;window.__genUserCancel=false;throw err;
+  }
+  throw new Error("تعذّر الاتصال بخدمة التوليد؛ تحقق من الإنترنت والرابط ثم أعد المحاولة.");
+ }finally{if(timer)clearTimeout(timer);__genController=null;}
+ if(!r.ok) throw new Error("خدمة الذكاء رفضت الطلب (رمز "+r.status+"). تحقق من المفتاح والموديل وحد الإنفاق ثم أعد المحاولة.");
+ let j;
+ try{j=await r.json();}catch(e){throw new Error("وصل رد غير مفهوم من خدمة التوليد؛ أعد المحاولة.");}
+ const content=j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
+ if(!content)throw new Error("وصل رد فارغ من خدمة التوليد؛ أعد المحاولة أو جرّب موديلًا آخر.");
+ const txt=String(content).replace(/```json|```/g,"").trim();
+ let d;
+ try{d=JSON.parse(txt);}catch(e){throw new Error("وصلت عظة بصيغة غير صالحة من خدمة التوليد؛ أعد المحاولة.");}
+ if(!Array.isArray(d.titles)||!d.titles.length||!Array.isArray(d.axes)||!d.axes.length)
+  throw new Error("وصلت عظة ناقصة من خدمة التوليد؛ أعد المحاولة.");
  return {id:"f"+Date.now(),book:s.code,bookName:name,chapter:s.ch,from:s.from,to:s.to,occasion:s.occasion,focus:s.focus,
   titles:d.titles,chosenTitle:0,intros:d.intros,chosenIntro:0,central:d.central,axes:d.axes,conclusion:d.conclusion,
   delivery:d.delivery,context:d.context,refs:d.refs||[],original:d.original||[],commentaries:d.commentaries||[],maps:d.maps||{timeline:[],places:[]},notes:""};
