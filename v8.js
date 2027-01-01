@@ -72,29 +72,52 @@ const TITLE_T=[["كلمةٌ","تُحيي"],["وعدٌ","يرفع"],["قلبٌ","
 const TITLE_T3=[["كلمةٌ قريبةٌ","وخلاصٌ"],["إيمانٌ صادقٌ","ووعدٌ"],["قلبٌ مؤمنٌ","واعترافٌ"],
  ["مسيحٌ قائمٌ","ورجاءٌ"],["نورٌ ثابتٌ","وطريقٌ"],["وعدٌ أمينٌ","وقلبٌ"]];
 const AXIS_T=[["كلمةٌ","تُحيي"],["قلبٌ","يقبل"],["وعدٌ","يرفع"],["حقٌّ","يُغيّر"],["نورٌ","يبدّد"],
- ["صوتٌ","يوقظ"],["بابٌ","يفتح"],["يدٌ","تمسح"],["ربٌّ","يمنح"],["فجرٌ","يُشرق"],["روحٌ","يُجدّد"],["حبٌّ","يغلب"]];
+ ["صوتٌ","يوقظ"],["بابٌ","يفتح"],["يدٌ","تمسح"],["ربٌّ","يمنح"],["فجرٌ","يُشرق"],["روحٌ","تُجدّد"],["حبٌّ","يغلب"]];
 function seededRand(seed){let x=seed*2654435761%4294967296;return()=>{x=(x*1664525+1013904223)%4294967296;return x/4294967296;};}
 function shuffled(arr,rnd){const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 function suggestBatch(f){
  f.suggSeed=(f.suggSeed||0)+1;
- const rnd=seededRand(f.suggSeed*97+countWords(f.central||"")+f.chapter);
+ // الاقتراحات تُشتق من نقاط هذا الملف نفسه: مفاهيم نصه ومحاوره وسفره وآياته،
+ // فتختلف من نص لآخر، ولا تعود قوالب ثابتة لكل عظة.
+ const seedBase=[f.book||"",f.chapter||0,f.from||0,f.to||0,f.central||"",
+  (f.keywords||[]).join(" "),((f.axes||[]).map(a=>a.title).join(" "))].join("|");
+ let seedNum=f.suggSeed*97;for(const ch of seedBase)seedNum=(seedNum*31+ch.charCodeAt(0))%4294967296;
+ const rnd=seededRand(seedNum);
+ const pool=[...new Set(f.keywords||[])].filter(w=>w&&w.length>2);
  const fam=RHYME_FAMILIES[Math.floor(rnd()*RHYME_FAMILIES.length)];
  const words=shuffled(fam.words,rnd);
- const verbFam=fam.rhyme==="ّر";
- const tPool=verbFam?[["ربٌّ","عظيمٌ"],["مسيحٌ","قائمٌ"],["روحٌ","قدوسٌ"],["قلبٌ","جديدٌ"],["وعدٌ","أمينٌ"],["نورٌ","ثابتٌ"]]:TITLE_T;
- const t3Pool=verbFam?[["ربٌّ عظيمٌ","وقلبٌ"],["مسيحٌ قائمٌ","وروحٌ"],["وعدٌ أمينٌ","وقلبٌ"]]:TITLE_T3;
  const prev=new Set(f.lastSugg||[]);
+ const conceptTitle=(name,i)=>{
+  const c=(typeof PASSAGE_CONCEPTS!=="undefined")?PASSAGE_CONCEPTS.find(x=>x[0]===name):null;
+  if(c)return `${c[0]}ٌ ${c[3]}`;
+  return `${name}ٌ ${words[i%words.length]}`;
+ };
  let titles=[];
- for(const t of shuffled(tPool,rnd)){if(titles.length>=3)break;
-  const cand=`${t[0]} ${t[1]} ${words[titles.length%words.length]}`;
-  if(!prev.has(cand))titles.push(cand);}
- for(const t of shuffled(t3Pool,rnd)){if(titles.length>=5)break;
-  const cand=`${t[0]} ${t[1]} ${words[titles.length%words.length]}`;
-  if(!prev.has(cand)&&!titles.includes(cand))titles.push(cand);}
+ for(const name of shuffled(pool,rnd)){
+  if(titles.length>=5)break;
+  const cand=conceptTitle(name,titles.length);
+  if(!prev.has(cand)&&!titles.includes(cand))titles.push(cand);
+ }
+ // عناوين من محاور الملف نفسها إن نقصت المفاهيم
+ for(const a of (f.axes||[])){
+  if(titles.length>=5)break;
+  const cand=String(a.title||"").trim();
+  if(cand&&!titles.includes(cand))titles.push(cand);
+ }
+ while(titles.length<3){
+  const cand=`${f.bookName||"النص"} ${f.chapter||""}: ${f.from||""}-${f.to||""} — ${words[titles.length%words.length]}`;
+  if(titles.includes(cand))break;titles.push(cand);
+ }
  const fam2=RHYME_FAMILIES[Math.floor(rnd()*RHYME_FAMILIES.length)];
- const w2=shuffled(fam2.words,rnd);
- const at=shuffled(fam2.rhyme==="ّر"?[["ربٌّ","عظيمٌ"],["مسيحٌ","قائمٌ"],["روحٌ","قدوسٌ"],["قلبٌ","جديدٌ"],["وعدٌ","أمينٌ"]]:AXIS_T,rnd);
- const axes=[0,1,2].map(i=>`${at[i][0]} ${at[i][1]} ${w2[i%w2.length]}`);
+ // محاور مقترحة: عنوان محور كل جزء من النص نفسه أولًا، ثم بدائل من مفاهيم جزئه
+ const axes=[0,1,2].map(i=>{
+  const a=(f.axes||[])[i];
+  if(a&&a.title&&f.suggSeed%2===1)return a.title;
+  const segNames=(f.points&&f.points[i]&&f.points[i].concepts)||[];
+  const segConcepts=segNames.map(n=>(typeof PASSAGE_CONCEPTS!=="undefined"?PASSAGE_CONCEPTS.find(x=>x[0]===n):null)).filter(Boolean).map(c=>({axis:c[4]}));
+  const pick=segConcepts[Math.floor(rnd()*Math.max(1,segConcepts.length))];
+  return pick?pick.axis:(a?a.title:`محور ${i+1}`);
+ });
  f.lastSugg=titles.concat(axes);saveFiles();
  return {titles,axes,rhyme:fam.rhyme,axisRhyme:fam2.rhyme};
 }

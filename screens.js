@@ -5,7 +5,7 @@
 "use strict";
 const style=document.createElement("style");
 style.textContent=`
-.back,.screen-back{position:sticky;top:8px;z-index:30;display:inline-block;background:var(--gold);color:#241a05;
+.back,.screen-back{position:static;display:inline-block;background:var(--gold);color:#241a05;
  border-color:var(--gold);font-weight:800;font-size:19px;padding:10px 22px;box-shadow:0 4px 16px rgba(0,0,0,.45)}
 body.screen-detail .app-logo,body.screen-detail footer.about-app{display:none!important}
 #app{min-height:60dvh}
