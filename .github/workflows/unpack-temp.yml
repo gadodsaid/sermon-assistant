@@ -1,0 +1,22 @@
+name: Unpack deploy package
+on:
+  push:
+    paths:
+      - '.github/workflows/unpack-temp.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack zip into repository root
+        run: |
+          unzip -o sermon-assistant-v22-all-passages-deploy.zip
+          rm sermon-assistant-v22-all-passages-deploy.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Unpack deploy package" || echo "No changes to commit"
+          git push
