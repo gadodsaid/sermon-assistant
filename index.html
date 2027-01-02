@@ -75,6 +75,112 @@ details.wordcard summary{cursor:pointer;line-height:1.9}
 <body>
 <script src="guard.js"></script>
 <header class="version-bar" aria-label="مساعد بناء العظات، الإصدار ٢٢"><span class="vb-title">مساعد بناء العظات</span><span class="badge">نحو خدمة أفضل</span><span class="badge conf">الإصدار ٢٢ · Gado·SRS·v22</span></header>
+<div id="share-update-bar" style="max-width:760px;margin:0 auto;padding:12px 14px 0;text-align:center">
+<button type="button" id="share-app-btn" style="cursor:pointer;border:1px solid #e0a83c;background:#2e2113;color:#f3e9d7;border-radius:999px;padding:11px 20px;font-size:18px;font-weight:700;font-family:inherit;margin:4px 2px">🔗 مشاركة التطبيق</button>
+<button type="button" id="check-updates-btn" style="cursor:pointer;border:1px solid #4a3820;background:#2e2113;color:#f3e9d7;border-radius:999px;padding:11px 20px;font-size:18px;font-weight:700;font-family:inherit;margin:4px 2px">🔄 تحقق من التحديثات</button>
+<div id="update-alert" role="alert" style="display:none;background:#17301f;border:1px solid #7ee2a0;color:#f3e9d7;border-radius:14px;padding:12px 14px;margin:10px 0;font-size:18px;font-weight:700">يوجد إصدار جديد <button type="button" id="update-now-btn" style="cursor:pointer;border:1px solid #e0a83c;background:#e0a83c;color:#241a05;border-radius:999px;padding:9px 18px;font-size:18px;font-weight:800;font-family:inherit;margin:4px 2px">حدّث الآن</button></div>
+<div id="share-update-status" aria-live="polite" style="color:#c9b48f;font-size:16px;min-height:24px;word-break:break-all"></div>
+</div>
+<script>
+(function(){
+"use strict";
+var APP_TITLE="مساعد بناء العظات";
+var APP_URL="https://gadodsaid.github.io/sermon-assistant/";
+var shareBtn=document.getElementById("share-app-btn");
+var checkBtn=document.getElementById("check-updates-btn");
+var alertBox=document.getElementById("update-alert");
+var updateNowBtn=document.getElementById("update-now-btn");
+var statusEl=document.getElementById("share-update-status");
+function showLink(){statusEl.textContent="انسخ رابط التطبيق: "+APP_URL;}
+function copyLink(){
+ if(navigator.clipboard&&navigator.clipboard.writeText){
+  navigator.clipboard.writeText(APP_URL).then(function(){
+   var old=shareBtn.textContent;
+   shareBtn.textContent="✓ نُسخ الرابط";
+   setTimeout(function(){shareBtn.textContent=old;},2000);
+  },function(){showLink();});
+ }else{showLink();}
+}
+shareBtn.addEventListener("click",function(){
+ if(navigator.share){
+  navigator.share({title:APP_TITLE,text:APP_TITLE+" — نحو خدمة أفضل",url:APP_URL}).catch(function(err){
+   if(err&&err.name==="AbortError")return;
+   copyLink();
+  });
+ }else{copyLink();}
+});
+var registration=null,waitingWorker=null,reloading=false,watched=false;
+function reloadOnce(){if(reloading)return;reloading=true;window.location.reload();}
+function showUpdate(worker){if(worker)waitingWorker=worker;alertBox.style.display="block";}
+function watchInstalling(worker){
+ if(!worker||!worker.addEventListener)return;
+ worker.addEventListener("statechange",function(){
+  if(worker.state==="installed"&&navigator.serviceWorker&&navigator.serviceWorker.controller){
+   showUpdate((registration&&registration.waiting)||worker);
+  }
+ });
+}
+function watchRegistration(reg){
+ if(!reg)return;
+ registration=reg;
+ if(reg.waiting)showUpdate(reg.waiting);
+ if(reg.installing)watchInstalling(reg.installing);
+ if(!watched&&reg.addEventListener){
+  watched=true;
+  reg.addEventListener("updatefound",function(){watchInstalling(reg.installing);});
+ }
+}
+function getRegistration(){
+ if(!("serviceWorker" in navigator))return Promise.resolve(null);
+ if(navigator.serviceWorker.getRegistration){
+  return navigator.serviceWorker.getRegistration().then(function(reg){
+   return reg||navigator.serviceWorker.ready;
+  }).catch(function(){return navigator.serviceWorker.ready;});
+ }
+ return navigator.serviceWorker.ready;
+}
+function checkForUpdates(manual){
+ return getRegistration().then(function(reg){
+  if(!reg){if(manual)statusEl.textContent="تعذّر التحقق من التحديثات";return null;}
+  watchRegistration(reg);
+  if(!reg.update){if(manual&&!reg.waiting)statusEl.textContent="أنت على أحدث إصدار";return reg;}
+  return reg.update().then(function(){
+   if(reg.waiting){showUpdate(reg.waiting);if(manual)statusEl.textContent="";}
+   else if(reg.installing){
+    watchInstalling(reg.installing);
+    if(manual){
+     var w=reg.installing;
+     var onState=function(){
+      if(w.state==="installed"&&navigator.serviceWorker.controller){statusEl.textContent="";}
+      else if(w.state==="redundant"||(w.state==="installed"&&!navigator.serviceWorker.controller)){statusEl.textContent="أنت على أحدث إصدار";}
+     };
+     if(w.addEventListener)w.addEventListener("statechange",onState);
+    }
+   }
+   else if(manual){statusEl.textContent="أنت على أحدث إصدار";}
+   return reg;
+  });
+ }).catch(function(){if(manual)statusEl.textContent="تعذّر التحقق من التحديثات";return null;});
+}
+checkBtn.addEventListener("click",function(){
+ statusEl.textContent="جارٍ التحقق من التحديثات…";
+ checkForUpdates(true);
+});
+updateNowBtn.addEventListener("click",function(){
+ var worker=waitingWorker||(registration&&registration.waiting);
+ if(worker&&worker.postMessage){
+  worker.postMessage({type:"SKIP_WAITING"});
+  setTimeout(reloadOnce,3000);
+ }else{reloadOnce();}
+});
+if("serviceWorker" in navigator&&navigator.serviceWorker.addEventListener){
+ navigator.serviceWorker.addEventListener("controllerchange",function(){
+  if(waitingWorker||alertBox.style.display==="block")reloadOnce();
+ });
+}
+checkForUpdates(false);
+})();
+</script>
 <img class="app-logo" src="logo.png" alt="شعار مساعد بناء العظات">
 <main id="app"></main>
 <footer class="about-app"><div class="card"><img class="footer-logo" src="logo.png" alt=""><span class="gado">Gado</span> · S.R.S<br>فكرة Samuel Samaan<br>نحو خدمة أفضل<br><span class="badge">الإصدار ٢٢</span> <span class="badge conf">بصمة الإصدار: Gado·SRS·v22</span>
